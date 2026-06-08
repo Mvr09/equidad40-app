@@ -1,0 +1,5 @@
+cluster_perfil,n_pacientes,edad_media,ietp_medio,ic_medio,ibe_medio,is_medio,vulnerabilidad_media,distancia_media_km,barreras_media,delta_medio,pct_top_revision,pct_cambio_equidad,pct_rural
+0,104,70.2,33.3,10.5,70.0,15.3,14.3,10.6,0.3,0.0,0.0,0.0,1.9
+1,180,69.7,49.4,42.9,71.5,28.5,31.8,12.5,0.6,0.1,15.6,0.6,4.4
+2,29,68.2,50.7,28.1,71.0,43.1,38.4,32.9,2.4,4.6,37.9,20.7,82.8
+3,94,70.0,44.8,41.8,72.8,5.7,0.2,11.1,0.0,0.1,2.1,0.0,3.2
