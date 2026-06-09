@@ -94,3 +94,8 @@ export type CorrelationPair = {
     correlacion_spearman: number;
     abs_correlacion: number;
 };
+
+export type KpiMetric = {
+    indicador: string;
+    valor: number;
+};

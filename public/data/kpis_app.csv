@@ -1,0 +1,13 @@
+indicador,valor
+n_pacientes,407.0
+ietp_medio,44.3
+ietp_max,68.3
+n_top_revision,41.0
+pct_top_revision,10.1
+n_con_delta_equidad,42.0
+pct_con_delta_equidad,10.3
+n_cambio_ruta_equidad,7.0
+n_subida_ranking_equidad,26.0
+n_ic_alto_sin_ruta_prioritaria,8.0
+n_barreras_baja_prioridad,104.0
+n_carga_social_alta,65.0

@@ -4,15 +4,16 @@
 
 body {
     margin: 0;
-    background: #f8fafc;
+    background:
+            radial-gradient(circle at top left, rgba(20, 184, 166, 0.16), transparent 32rem),
+            radial-gradient(circle at top right, rgba(217, 119, 6, 0.14), transparent 28rem),
+            linear-gradient(180deg, #f7f4ec 0%, #f8fafc 42%, #edf4f2 100%);
     color: #0f172a;
     font-family:
-            Inter,
-            ui-sans-serif,
-            system-ui,
+            "Aptos Display",
+            "Segoe UI Variable",
             -apple-system,
             BlinkMacSystemFont,
-            "Segoe UI",
             sans-serif;
 }
 
@@ -27,8 +28,12 @@ input {
 }
 
 .app-header {
-    background: white;
-    border-bottom: 1px solid #e2e8f0;
+    background:
+            linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(19, 78, 74, 0.94)),
+            #0f172a;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+    color: white;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, 0.22);
 }
 
 .container {
@@ -37,41 +42,65 @@ input {
 }
 
 .header-inner {
-    padding: 24px 0;
+    padding: 42px 0 28px;
 }
 
 .header-top {
-    display: flex;
-    gap: 24px;
-    align-items: flex-end;
-    justify-content: space-between;
+    display: block;
 }
 
 .title {
     margin: 0;
-    font-size: 34px;
+    font-size: clamp(34px, 5vw, 58px);
     letter-spacing: -0.04em;
+    line-height: 0.95;
 }
 
 .subtitle {
     margin: 8px 0 0;
     max-width: 760px;
-    color: #475569;
+    color: #cbd5e1;
 }
 
-.filters {
-    display: flex;
+.filter-panel {
+    display: none;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 10px;
-    flex-wrap: wrap;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.filters-dock.open .filter-panel {
+    display: grid;
 }
 
 .select,
 .input {
-    min-width: 180px;
-    border: 1px solid #cbd5e1;
-    border-radius: 12px;
-    background: white;
+    min-width: 0;
+    width: 100%;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.95);
     padding: 10px 12px;
+    color: #0f172a;
+}
+
+.filter-reset {
+    border: 1px solid rgba(15, 23, 42, 0.14);
+    border-radius: 14px;
+    background: #0f172a;
+    color: white;
+    cursor: pointer;
+    padding: 10px 12px;
+}
+
+.filter-reset:hover {
+    background: #1e293b;
+}
+
+.filter-reset.light {
+    background: white;
     color: #0f172a;
 }
 
@@ -83,17 +112,17 @@ input {
 }
 
 .nav-button {
-    border: 0;
+    border: 1px solid transparent;
     border-radius: 999px;
     padding: 9px 14px;
     cursor: pointer;
-    background: #e2e8f0;
-    color: #334155;
+    background: rgba(255, 255, 255, 0.13);
+    color: #e2e8f0;
 }
 
 .nav-button.active {
-    background: #0f172a;
-    color: white;
+    background: #f8fafc;
+    color: #0f172a;
 }
 
 .main {
@@ -124,11 +153,12 @@ input {
 }
 
 .card {
-    border: 1px solid #e2e8f0;
-    border-radius: 22px;
-    background: white;
-    padding: 18px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 26px;
+    background: rgba(255, 255, 255, 0.9);
+    padding: 20px;
+    box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
+    backdrop-filter: blur(10px);
 }
 
 .card-title {
@@ -145,12 +175,15 @@ input {
 .metric-label {
     color: #64748b;
     font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
 }
 
 .metric-value {
     margin-top: 4px;
-    font-size: 30px;
-    font-weight: 750;
+    font-size: clamp(30px, 4vw, 46px);
+    font-weight: 850;
+    letter-spacing: -0.05em;
 }
 
 .metric-hint {
@@ -264,21 +297,366 @@ input {
     padding: 24px 0;
 }
 
+.filters-dock {
+    position: relative;
+    z-index: 2;
+    margin-top: -48px;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 26px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 20px 60px rgba(15, 23, 42, 0.12);
+    padding: 16px;
+    backdrop-filter: blur(14px);
+}
+
+.filters-summary {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.filters-title {
+    font-weight: 850;
+    letter-spacing: -0.03em;
+}
+
+.filters-summary p {
+    margin: 3px 0 0;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.filters-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.filter-chip-button {
+    border: 0;
+    border-radius: 999px;
+    background: #0f766e;
+    color: white;
+    cursor: pointer;
+    padding: 10px 14px;
+    font-weight: 750;
+}
+
+.filter-chip-button:hover {
+    background: #115e59;
+}
+
+.active-filter-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.active-filter {
+    border-radius: 999px;
+    background: #ccfbf1;
+    color: #134e4a;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.hero-card {
+    display: grid;
+    gap: 18px;
+    overflow: hidden;
+    position: relative;
+    border-radius: 34px;
+    padding: 28px;
+    color: white;
+    background:
+            linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(20, 83, 45, 0.92)),
+            #0f172a;
+    box-shadow: 0 28px 80px rgba(15, 23, 42, 0.2);
+}
+
+.hero-card::after {
+    content: "";
+    position: absolute;
+    right: -80px;
+    top: -90px;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: rgba(245, 158, 11, 0.34);
+}
+
+.hero-card.compact {
+    min-height: 0;
+}
+
+.eyebrow {
+    color: #99f6e4;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.hero-title {
+    max-width: 900px;
+    margin: 8px 0;
+    font-size: clamp(30px, 4vw, 50px);
+    line-height: 0.98;
+    letter-spacing: -0.055em;
+}
+
+.hero-copy {
+    max-width: 850px;
+    margin: 0;
+    color: #cbd5e1;
+}
+
+.hero-meter {
+    height: 12px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.hero-meter span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #2dd4bf, #f59e0b);
+}
+
+.signal-grid {
+    align-items: stretch;
+}
+
+.signal-card {
+    display: grid;
+    align-content: center;
+    min-height: 112px;
+    padding: 18px;
+    border-radius: 24px;
+    background: #ccfbf1;
+    color: #134e4a;
+}
+
+.signal-card.warn {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.signal-card.good {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.signal-card.danger {
+    background: #ffe4e6;
+    color: #9f1239;
+}
+
+.signal-label {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.signal-card strong {
+    margin-top: 8px;
+    font-size: 36px;
+    line-height: 1;
+    letter-spacing: -0.05em;
+}
+
+.signal-card small {
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 650;
+    opacity: 0.78;
+}
+
+.correlation-list {
+    display: grid;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.correlation-card {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 18px;
+    padding: 14px;
+}
+
+.correlation-card strong,
+.correlation-card span {
+    display: block;
+}
+
+.correlation-card span {
+    margin-top: 4px;
+    color: currentColor;
+    font-size: 12px;
+    opacity: 0.72;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.correlation-card b {
+    font-size: 24px;
+    letter-spacing: -0.04em;
+}
+
+.correlation-card.positive {
+    background: #ccfbf1;
+    color: #134e4a;
+}
+
+.correlation-card.negative {
+    background: #ffe4e6;
+    color: #9f1239;
+}
+
+.cluster-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    margin-right: 8px;
+    vertical-align: middle;
+}
+
+.patient-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 390px);
+    gap: 20px;
+    align-items: end;
+    border-radius: 34px;
+    padding: 28px;
+    color: white;
+    background:
+            radial-gradient(circle at right top, rgba(245, 158, 11, 0.32), transparent 22rem),
+            linear-gradient(135deg, #0f172a, #134e4a);
+    box-shadow: 0 28px 80px rgba(15, 23, 42, 0.2);
+}
+
+.patient-hero h2 {
+    margin: 8px 0;
+    font-size: clamp(36px, 5vw, 62px);
+    line-height: 0.95;
+    letter-spacing: -0.06em;
+}
+
+.patient-hero p {
+    margin: 0;
+    color: #cbd5e1;
+}
+
+.patient-picker {
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 22px;
+    padding: 14px;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.patient-picker .metric-label {
+    color: #cbd5e1;
+}
+
+.patient-picker .select {
+    margin-top: 8px;
+}
+
+.patient-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.patient-tags span {
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    color: white;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.patient-tags.muted span {
+    background: #f1f5f9;
+    color: #334155;
+}
+
+.similar-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.similar-card {
+    text-align: left;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 20px;
+    background: #f8fafc;
+    cursor: pointer;
+    padding: 14px;
+    color: #0f172a;
+}
+
+.similar-card:hover {
+    border-color: #0f766e;
+    background: #ecfdf5;
+}
+
+.similar-card span,
+.similar-card small {
+    display: block;
+}
+
+.similar-card strong {
+    display: block;
+    margin: 5px 0;
+    font-size: 28px;
+    letter-spacing: -0.05em;
+}
+
 @media (max-width: 900px) {
     .header-top,
     .grid-2,
     .grid-3,
-    .grid-4 {
+    .grid-4,
+    .patient-hero {
         grid-template-columns: 1fr;
         display: grid;
     }
 
-    .filters {
-        width: 100%;
+    .filter-panel {
+        grid-template-columns: 1fr;
     }
 
     .select,
     .input {
         width: 100%;
+    }
+
+    .filters-dock {
+        margin-top: -24px;
+    }
+
+    .filters-summary {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .similar-grid {
+        grid-template-columns: 1fr;
     }
 }
