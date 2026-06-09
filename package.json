@@ -9,6 +9,7 @@
     "dev:client": "vite --host 0.0.0.0",
     "dev:server": "tsx watch server/index.ts",
     "build": "tsc -b && vite build",
+    "preview:local": "npm run build && npm run start",
     "start": "tsx server/index.ts",
     "typecheck": "tsc -b"
   },
@@ -28,12 +29,14 @@
     "vite": "^7.2.6"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^25.0.0",
     "@types/papaparse": "^5.3.16",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
-    "@types/react-plotly.js": "^2.6.3"
+    "@types/react-plotly.js": "^2.6.3",
+    "tailwindcss": "^4.3.0"
   }
 }

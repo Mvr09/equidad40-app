@@ -1,144 +1,678 @@
+import { BarChart2, ChevronDown, FileText, Filter, Home, LogOut, Menu, Scale, Search, Shield, UserRound, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Disclaimer } from "./components/Disclaimer";
+import { PatientRecord } from "./components/PatientRecord";
 import { fetchClusters, fetchCorrelations, fetchPatients } from "./lib/api";
+import { fmtNumber, humanize } from "./lib/format";
 import { Clusters } from "./pages/Clusters";
 import { Correlations } from "./pages/Correlations";
 import { DataPage } from "./pages/Data";
 import { Equity } from "./pages/Equity";
 import { Overview } from "./pages/Overview";
-import { PatientPage } from "./pages/Patient";
 import type { ClusterSummary, CorrelationPair, Patient } from "./types";
 
-type Page =
-    | "overview"
-    | "equity"
-    | "clusters"
-    | "patient"
-    | "correlations"
-    | "data";
+type View = "home" | "records" | "analytics" | "terms";
+
+type RecordSlot = {
+    id: string;
+    patientId: string | null;
+};
+
+const DOCTOR = {
+    name: "Dra. Elena Martin",
+    role: "Medicina interna",
+    avatar: "EM"
+};
+
+function sortByRelevance(a: Patient, b: Patient): number {
+    if (a.rank_ietp !== b.rank_ietp) return a.rank_ietp - b.rank_ietp;
+    if (a.prioridad_accion_descriptiva !== b.prioridad_accion_descriptiva) {
+        return a.prioridad_accion_descriptiva - b.prioridad_accion_descriptiva;
+    }
+    return b.ietp - a.ietp;
+}
+
+function counts(values: string[]): Record<string, number> {
+    return values.reduce<Record<string, number>>((acc, value) => {
+        acc[value] = (acc[value] ?? 0) + 1;
+        return acc;
+    }, {});
+}
+
+function createSlot(patientId: string | null): RecordSlot {
+    return {
+        id: `slot-${Math.random().toString(36).slice(2, 10)}`,
+        patientId
+    };
+}
+
+function MetricTile({ label, value, hint }: { label: string; value: string; hint: string }) {
+    return (
+        <div className="rounded-[22px] border border-[color:var(--color-clinic-border)] bg-[color:var(--color-clinic-panel)] p-5 shadow-[var(--shadow-clinic)]">
+            <p className="text-sm text-[color:var(--color-clinic-soft)]">{label}</p>
+            <p className="mt-2 text-3xl font-semibold tracking-[-0.04em]">{value}</p>
+            <p className="mt-2 text-sm text-[color:var(--color-clinic-soft)]">{hint}</p>
+        </div>
+    );
+}
+
+function TermsPage() {
+    return (
+        <section className="grid gap-6">
+            <div className="rounded-[28px] border border-[color:var(--color-clinic-border)] bg-[rgba(255,250,244,0.92)] p-6 shadow-[var(--shadow-clinic-strong)]">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Legal</p>
+                <h2 className="mt-2 text-4xl font-semibold tracking-[-0.05em]">Terminos y condiciones de uso</h2>
+                <p className="mt-3 max-w-3xl text-sm leading-7 text-[color:var(--color-clinic-soft)]">
+                    Este entorno esta orientado a revision clinica asistida, con datos sinteticos y necesidad de validacion humana en todo momento.
+                </p>
+            </div>
+
+            <div className="grid gap-4">
+                {[
+                    {
+                        title: "1. Objeto de la plataforma",
+                        body: "La aplicacion sirve para consultar expedientes sinteticos, comparar perfiles, visualizar indicadores descriptivos y apoyar la revision operativa del medico. No sustituye criterio clinico ni constituye un sistema autonomo de decision."
+                    },
+                    {
+                        title: "2. Naturaleza de los datos",
+                        body: "Los datos mostrados en esta demo son sinteticos. Cualquier campo ausente se identifica como no disponible y no debe inferirse ni completarse automaticamente sin una fuente validada."
+                    },
+                    {
+                        title: "3. Uso profesional permitido",
+                        body: "El uso queda limitado a personal autorizado para formacion, validacion de procesos, evaluacion de equidad, demostracion funcional y revision humana supervisada."
+                    },
+                    {
+                        title: "4. Limitaciones clinicas",
+                        body: "Las prioridades, rutas, clusters, correlaciones y recomendaciones visualizadas son descriptivas. No equivalen a diagnostico, pronostico, prescripcion ni indicacion clinica definitiva."
+                    },
+                    {
+                        title: "5. Seguridad y acceso",
+                        body: "Cada profesional debe proteger su sesion, no compartir credenciales ni exponer informacion sensible fuera de los canales autorizados. El cierre de sesion debe realizarse al finalizar el uso."
+                    },
+                    {
+                        title: "6. Trazabilidad y responsabilidad",
+                        body: "Cualquier decision clinica tomada a partir de la plataforma debe quedar respaldada por comprobacion documental, historia clinica real y criterio profesional del medico responsable."
+                    },
+                    {
+                        title: "7. Privacidad y cumplimiento",
+                        body: "La integracion futura con datos reales requerira medidas de minimizacion, control de acceso, cifrado, registro de actividad, evaluacion de impacto y adecuacion al marco normativo aplicable."
+                    },
+                    {
+                        title: "8. Disponibilidad y cambios",
+                        body: "La plataforma puede modificarse, limitar funciones o actualizar visualizaciones sin previo aviso durante su fase de desarrollo, siempre preservando la integridad del entorno desplegado."
+                    }
+                ].map((section) => (
+                    <article key={section.title} className="rounded-[24px] border border-[color:var(--color-clinic-border)] bg-[color:var(--color-clinic-panel)] p-5 shadow-[var(--shadow-clinic)]">
+                        <h3 className="text-xl font-semibold tracking-[-0.03em]">{section.title}</h3>
+                        <p className="mt-2 text-sm leading-7 text-[color:var(--color-clinic-soft)]">{section.body}</p>
+                    </article>
+                ))}
+            </div>
+        </section>
+    );
+}
+
+function HomeDashboard({
+    patients,
+    onOpenRecords,
+    onOpenPatient
+}: {
+    patients: Patient[];
+    onOpenRecords: () => void;
+    onOpenPatient: (patientId: string) => void;
+}) {
+    const urgentPatients = [...patients]
+        .filter((patient) => patient.cohorte_top_revision || patient.rank_ietp <= 10)
+        .sort(sortByRelevance)
+        .slice(0, 5);
+
+    const routeCounts = counts(patients.map((patient) => humanize(patient.ruta_recomendada)));
+    const nextRoutes = Object.entries(routeCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3);
+
+    const longTrips = patients.filter((patient) => patient.flag_desplazamiento_largo).length;
+    const routeChanges = patients.filter((patient) => patient.cambio_ruta_por_equidad).length;
+    const averageIetp = patients.length > 0 ? patients.reduce((acc, patient) => acc + patient.ietp, 0) / patients.length : 0;
+
+    return (
+        <section className="grid gap-6">
+            <div className="grid gap-4 lg:grid-cols-[1.5fr_minmax(320px,0.9fr)]">
+                <div className="rounded-[28px] border border-[color:var(--color-clinic-border)] bg-[rgba(255,250,244,0.92)] p-6 shadow-[var(--shadow-clinic-strong)]">
+                    <p className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Inicio del medico</p>
+                    <h2 className="mt-2 text-4xl font-semibold tracking-[-0.05em]">Resumen de la jornada clinica</h2>
+                    <p className="mt-3 max-w-2xl text-sm leading-7 text-[color:var(--color-clinic-soft)]">
+                        Prioriza expedientes con mayor impacto asistencial, revisa citas recomendadas y abre comparativas arrastrando pacientes a distintas ventanas.
+                    </p>
+
+                    <div className="mt-6 grid gap-4 md:grid-cols-3">
+                        <MetricTile label="Pacientes activos" value={String(patients.length)} hint="Expedientes disponibles en revision" />
+                        <MetricTile label="IET-P medio" value={fmtNumber(averageIetp)} hint="Carga clinica-social agregada" />
+                        <MetricTile label="Cambio de ruta" value={String(routeChanges)} hint="Casos ajustados por equidad" />
+                    </div>
+                </div>
+
+                <div className="rounded-[28px] border border-[color:var(--color-clinic-border)] bg-[color:var(--color-clinic-green)] p-6 text-white shadow-[var(--shadow-clinic-strong)]">
+                    <p className="text-[11px] uppercase tracking-[0.12em] text-stone-200/70">Proximas citas</p>
+                    <div className="mt-4 grid gap-3">
+                        {nextRoutes.map(([route, count]) => (
+                            <div key={route} className="rounded-2xl bg-white/10 px-4 py-3">
+                                <p className="text-sm text-stone-200/75">{route}</p>
+                                <p className="mt-1 text-2xl font-semibold">{count} pacientes</p>
+                            </div>
+                        ))}
+                    </div>
+                    <button
+                        className="mt-5 w-full rounded-2xl bg-white px-4 py-3 text-sm font-medium text-[color:var(--color-clinic-green)] transition hover:-translate-y-0.5"
+                        type="button"
+                        onClick={onOpenRecords}
+                    >
+                        Abrir expedientes
+                    </button>
+                </div>
+            </div>
+
+            <div className="grid gap-4 xl:grid-cols-[1.2fr_minmax(320px,0.8fr)]">
+                <div className="rounded-[28px] border border-[color:var(--color-clinic-border)] bg-[color:var(--color-clinic-panel)] p-6 shadow-[var(--shadow-clinic)]">
+                    <h3 className="text-2xl font-semibold tracking-[-0.04em]">Cola prioritaria</h3>
+                    <p className="mt-2 text-sm text-[color:var(--color-clinic-soft)]">Pacientes que conviene revisar primero hoy.</p>
+                    <div className="mt-4 grid gap-3">
+                        {urgentPatients.map((patient) => (
+                            <button
+                                key={patient.paciente_id}
+                                className="grid gap-2 rounded-[22px] border border-[color:var(--color-clinic-border)] bg-white px-4 py-4 text-left transition hover:-translate-y-0.5"
+                                type="button"
+                                onClick={() => onOpenPatient(patient.paciente_id)}
+                            >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <strong className="text-lg">Paciente {patient.paciente_id}</strong>
+                                    <span className="rounded-full bg-[color:var(--color-clinic-green-soft)] px-3 py-1 text-xs">Prioridad #{patient.rank_ietp}</span>
+                                </div>
+                                <p className="text-sm text-[color:var(--color-clinic-soft)]">{humanize(patient.accion_descriptiva)}</p>
+                                <div className="flex flex-wrap gap-2 text-sm text-[color:var(--color-clinic-soft)]">
+                                    <span>IET-P {fmtNumber(patient.ietp)}</span>
+                                    <span>{humanize(patient.ruta_recomendada)}</span>
+                                    <span>{patient.territorio}</span>
+                                </div>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="grid gap-4">
+                    <div className="rounded-[28px] border border-[color:var(--color-clinic-border)] bg-[color:var(--color-clinic-panel)] p-6 shadow-[var(--shadow-clinic)]">
+                        <h3 className="text-2xl font-semibold tracking-[-0.04em]">Alertas rapidas</h3>
+                        <div className="mt-4 grid gap-3">
+                            <div className="rounded-2xl bg-[rgba(255,244,222,0.8)] px-4 py-4">
+                                <p className="text-sm text-[color:var(--color-clinic-soft)]">Desplazamiento largo</p>
+                                <p className="mt-1 text-2xl font-semibold">{longTrips}</p>
+                            </div>
+                            <div className="rounded-2xl bg-[rgba(216,231,222,0.7)] px-4 py-4">
+                                <p className="text-sm text-[color:var(--color-clinic-soft)]">Con cuidador disponible</p>
+                                <p className="mt-1 text-2xl font-semibold">{patients.filter((patient) => patient.cuidador_disponible === "SI").length}</p>
+                            </div>
+                            <div className="rounded-2xl bg-[rgba(233,240,255,0.8)] px-4 py-4">
+                                <p className="text-sm text-[color:var(--color-clinic-soft)]">Top revision</p>
+                                <p className="mt-1 text-2xl font-semibold">{patients.filter((patient) => patient.cohorte_top_revision).length}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="rounded-[28px] border border-[color:var(--color-clinic-border)] bg-[color:var(--color-clinic-panel)] p-6 shadow-[var(--shadow-clinic)]">
+                        <h3 className="text-2xl font-semibold tracking-[-0.04em]">Sesion</h3>
+                        <p className="mt-2 text-sm leading-6 text-[color:var(--color-clinic-soft)]">Acceso rapido a expedientes y analitica desde el menu lateral ocultable.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    );
+}
+
+function AnalyticsHub({
+    patients,
+    clusters,
+    correlations,
+    onOpenPatient
+}: {
+    patients: Patient[];
+    clusters: ClusterSummary[];
+    correlations: CorrelationPair[];
+    onOpenPatient: (patientId: string) => void;
+}) {
+    const [tab, setTab] = useState<"overview" | "equity" | "clusters" | "correlations" | "data">("overview");
+    const tabs = [
+        { id: "overview", label: "Resumen" },
+        { id: "equity", label: "Equidad" },
+        { id: "clusters", label: "Clusters" },
+        { id: "correlations", label: "Correlaciones" },
+        { id: "data", label: "Datos" }
+    ] as const;
+
+    return (
+        <section className="grid gap-6">
+            <div className="rounded-[28px] border border-[color:var(--color-clinic-border)] bg-[rgba(255,250,244,0.92)] p-6 shadow-[var(--shadow-clinic-strong)]">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Analitica</p>
+                <h2 className="mt-2 text-4xl font-semibold tracking-[-0.05em]">Exploracion clinica y de equidad</h2>
+                <p className="mt-3 max-w-3xl text-sm leading-7 text-[color:var(--color-clinic-soft)]">
+                    Recupera la analitica original sin salir del nuevo entorno clinico. Puedes abrir un expediente desde cualquier tabla o grafico.
+                </p>
+                <div className="mt-5 flex flex-wrap gap-2">
+                    {tabs.map((item) => (
+                        <button
+                            key={item.id}
+                            className={`rounded-full px-4 py-2 text-sm transition ${tab === item.id ? "bg-[color:var(--color-clinic-green)] text-white" : "bg-[color:var(--color-clinic-green-soft)] text-[color:var(--color-clinic-ink)]"}`}
+                            type="button"
+                            onClick={() => setTab(item.id)}
+                        >
+                            {item.label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            <div className="analytics-scope">
+                {tab === "overview" ? <Overview patients={patients} onSelectPatient={onOpenPatient} /> : null}
+                {tab === "equity" ? <Equity patients={patients} onSelectPatient={onOpenPatient} /> : null}
+                {tab === "clusters" ? <Clusters patients={patients} clusterSummary={clusters} onSelectPatient={onOpenPatient} /> : null}
+                {tab === "correlations" ? <Correlations correlations={correlations} /> : null}
+                {tab === "data" ? <DataPage patients={patients} onSelectPatient={onOpenPatient} /> : null}
+            </div>
+        </section>
+    );
+}
 
 export default function App() {
     const [patients, setPatients] = useState<Patient[]>([]);
     const [clusters, setClusters] = useState<ClusterSummary[]>([]);
     const [correlations, setCorrelations] = useState<CorrelationPair[]>([]);
-    const [page, setPage] = useState<Page>("overview");
-    const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [search, setSearch] = useState("");
     const [territorio, setTerritorio] = useState("todos");
     const [ruralidad, setRuralidad] = useState("todos");
-    const [loadError, setLoadError] = useState<string | null>(null);
+    const [sexo, setSexo] = useState("todos");
+    const [ruta, setRuta] = useState("todos");
+    const [currentView, setCurrentView] = useState<View>("home");
+    const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    const [recordSlots, setRecordSlots] = useState<RecordSlot[]>([]);
+    const [draggedPatientId, setDraggedPatientId] = useState<string | null>(null);
+    const [areFiltersOpen, setAreFiltersOpen] = useState(false);
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
     useEffect(() => {
         Promise.all([fetchPatients(), fetchClusters(), fetchCorrelations()])
             .then(([patientsData, clustersData, correlationsData]) => {
-                setPatients(patientsData);
+                const sortedPatients = [...patientsData].sort(sortByRelevance);
+                setPatients(sortedPatients);
                 setClusters(clustersData);
                 setCorrelations(correlationsData);
+                setRecordSlots([createSlot(sortedPatients[0]?.paciente_id ?? null), createSlot(sortedPatients[1]?.paciente_id ?? null)]);
             })
             .catch((error: unknown) => {
                 setLoadError(error instanceof Error ? error.message : "Error cargando datos");
             });
     }, []);
 
-    const territorios = useMemo(() => {
-        return Array.from(new Set(patients.map((p) => p.territorio).filter(Boolean))).sort();
-    }, [patients]);
+    const territorios = useMemo(() => Array.from(new Set(patients.map((patient) => patient.territorio).filter(Boolean))).sort(), [patients]);
+    const ruralidades = useMemo(() => Array.from(new Set(patients.map((patient) => patient.ruralidad).filter(Boolean))).sort(), [patients]);
+    const sexos = useMemo(() => Array.from(new Set(patients.map((patient) => patient.sexo).filter(Boolean))).sort(), [patients]);
+    const rutas = useMemo(() => Array.from(new Set(patients.map((patient) => patient.ruta_recomendada).filter(Boolean))).sort(), [patients]);
 
     const filteredPatients = useMemo(() => {
-        return patients.filter((p) => {
-            const okTerritorio = territorio === "todos" || p.territorio === territorio;
-            const okRuralidad = ruralidad === "todos" || p.ruralidad === ruralidad;
-            return okTerritorio && okRuralidad;
-        });
-    }, [patients, territorio, ruralidad]);
+        const normalizedQuery = search.trim().toLowerCase();
 
-    function goToPatient(patientId: string) {
-        setSelectedPatientId(patientId);
-        setPage("patient");
+        return patients.filter((patient) => {
+            const matchesTerritory = territorio === "todos" || patient.territorio === territorio;
+            const matchesRuralidad = ruralidad === "todos" || patient.ruralidad === ruralidad;
+            const matchesSexo = sexo === "todos" || patient.sexo === sexo;
+            const matchesRuta = ruta === "todos" || patient.ruta_recomendada === ruta;
+            const patientDisplayName = `paciente ${patient.paciente_id}`.toLowerCase();
+            const matchesQuery =
+                normalizedQuery.length === 0 ||
+                patient.paciente_id.toLowerCase().includes(normalizedQuery) ||
+                patientDisplayName.includes(normalizedQuery);
+
+            return matchesTerritory && matchesRuralidad && matchesSexo && matchesRuta && matchesQuery;
+        });
+    }, [patients, search, territorio, ruralidad, sexo, ruta]);
+
+    const slotsWithPatients = recordSlots.map((slot) => ({
+        ...slot,
+        patient:
+            filteredPatients.find((patient) => patient.paciente_id === slot.patientId) ??
+            patients.find((patient) => patient.paciente_id === slot.patientId) ??
+            null
+    }));
+
+    useEffect(() => {
+        if (recordSlots.length === 0 && patients.length > 0) {
+            setRecordSlots([createSlot(patients[0]?.paciente_id ?? null)]);
+        }
+    }, [patients, recordSlots.length]);
+
+    function ensureRecordsView() {
+        setCurrentView("records");
     }
 
+    function assignPatientToSlot(slotId: string, patientId: string) {
+        setRecordSlots((current) => current.map((slot) => (slot.id === slotId ? { ...slot, patientId } : slot)));
+        ensureRecordsView();
+    }
+
+    function openPatient(patientId: string) {
+        setRecordSlots((current) => {
+            if (current.length === 0) return [createSlot(patientId)];
+            return current.map((slot, index) => (index === 0 ? { ...slot, patientId } : slot));
+        });
+        ensureRecordsView();
+    }
+
+    function addComparisonSlot() {
+        const alreadyOpenIds = new Set(recordSlots.map((slot) => slot.patientId).filter(Boolean));
+        const fallbackPatient = filteredPatients.find((patient) => !alreadyOpenIds.has(patient.paciente_id)) ?? filteredPatients[0] ?? null;
+        setRecordSlots((current) => [...current, createSlot(fallbackPatient?.paciente_id ?? null)]);
+    }
+
+    function removeSlot(slotId: string) {
+        setRecordSlots((current) => (current.length > 1 ? current.filter((slot) => slot.id !== slotId) : current));
+    }
+
+    const NAV_ITEMS = [
+        { id: "home" as View, label: "Inicio", icon: Home },
+        { id: "records" as View, label: "Expedientes", icon: FileText },
+        { id: "analytics" as View, label: "Analitica", icon: BarChart2 },
+        { id: "terms" as View, label: "Terminos", icon: Shield }
+    ];
+
+    const VIEW_TITLES: Record<View, { eyebrow: string; heading: string; description: string }> = {
+        home: { eyebrow: "Inicio", heading: "Centro medico", description: "Vista inicial con informacion relevante de la sesion clinica." },
+        records: { eyebrow: "Expedientes", heading: "Comparador de expedientes", description: "Arrastra pacientes desde el lateral y sueltalos en cualquier ventana para comparar perfiles." },
+        analytics: { eyebrow: "Analitica", heading: "Analitica clinica", description: "Acceso a la analitica original integrada en el nuevo entorno." },
+        terms: { eyebrow: "Legal", heading: "Terminos y condiciones", description: "Consulta las condiciones de uso, limites clinicos y requisitos de validacion del sistema." }
+    };
+
+    const currentMeta = VIEW_TITLES[currentView];
+
     return (
-        <div className="app-shell">
-            <header className="app-header">
-                <div className="container header-inner">
-                    <div className="header-top">
-                        <div>
-                            <h1 className="title">Equidad 4.0</h1>
-                            <p className="subtitle">
-                                Dashboard descriptivo para explorar prioridad relativa, barreras de acceso,
-                                clusters no supervisados y pacientes sintéticos similares.
-                            </p>
-                        </div>
+        <div className="min-h-screen bg-transparent text-[var(--color-clinic-ink)]">
+            {/* Mobile top bar */}
+            <div className="sticky top-0 z-40 flex items-center justify-between border-b border-white/10 bg-[color:var(--color-clinic-green)] px-4 py-3 lg:hidden">
+                <div className="flex items-center gap-3">
+                    <img src="/hospital-logo.svg" alt="Logo hospitalario" className="h-8 w-auto object-contain brightness-0 invert" />
+                </div>
+                <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-white">{currentMeta.heading}</span>
+                    <button
+                        className="rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20"
+                        type="button"
+                        aria-label="Abrir menu"
+                        onClick={() => setIsMobileMenuOpen((v) => !v)}
+                    >
+                        {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+                    </button>
+                </div>
+            </div>
 
-                        <div className="filters">
-                            <select
-                                className="select"
-                                value={territorio}
-                                onChange={(event) => setTerritorio(event.target.value)}
-                            >
-                                <option value="todos">Todos los territorios</option>
-                                {territorios.map((item) => (
-                                    <option key={item} value={item}>{item}</option>
-                                ))}
-                            </select>
+            {/* Mobile drawer overlay */}
+            {isMobileMenuOpen ? (
+                <div
+                    className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                />
+            ) : null}
 
-                            <select
-                                className="select"
-                                value={ruralidad}
-                                onChange={(event) => setRuralidad(event.target.value)}
-                            >
-                                <option value="todos">Toda ruralidad</option>
-                                <option value="rural">Rural</option>
-                                <option value="urbano">Urbano</option>
-                            </select>
+            <div className={`grid min-h-screen ${isSidebarOpen ? "lg:grid-cols-[320px_minmax(0,1fr)]" : "grid-cols-1"}`}>
+                {/* Sidebar — desktop sticky, mobile slide-in drawer */}
+                <aside className={`
+                    fixed inset-y-0 left-0 z-40 w-[300px] bg-[color:var(--color-clinic-green)] text-stone-100 transition-transform duration-300
+                    ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"}
+                    lg:static lg:w-auto lg:translate-x-0 lg:top-0 lg:h-screen lg:sticky
+                    ${isSidebarOpen ? "lg:flex lg:flex-col lg:gap-4 lg:p-7" : "lg:hidden"}
+                    flex flex-col gap-4 p-5 overflow-y-auto
+                `}>
+                    {/* Logo block */}
+                    <div className="rounded-[22px] border border-white/10 bg-white/6 px-4 py-4 flex items-center gap-3">
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10">
+                            <img src="/hospital-logo.svg" alt="Logo de hospital" className="h-10 w-10 object-contain brightness-0 invert" />
                         </div>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-[10px] uppercase tracking-[0.18em] text-stone-300/70">Unidad clinica</p>
+                            <p className="mt-0.5 text-base font-semibold leading-tight tracking-tight text-white">Expedientes y analitica</p>
+                        </div>
+                        <button
+                            className="hidden lg:flex rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20"
+                            type="button"
+                            aria-label="Ocultar menu"
+                            onClick={() => setIsSidebarOpen(false)}
+                        >
+                            <X size={16} />
+                        </button>
                     </div>
 
-                    <nav className="nav">
-                        <button className={`nav-button ${page === "overview" ? "active" : ""}`} onClick={() => setPage("overview")}>Overview</button>
-                        <button className={`nav-button ${page === "equity" ? "active" : ""}`} onClick={() => setPage("equity")}>Equidad</button>
-                        <button className={`nav-button ${page === "clusters" ? "active" : ""}`} onClick={() => setPage("clusters")}>Clusters</button>
-                        <button className={`nav-button ${page === "patient" ? "active" : ""}`} onClick={() => setPage("patient")}>Paciente</button>
-                        <button className={`nav-button ${page === "correlations" ? "active" : ""}`} onClick={() => setPage("correlations")}>Correlaciones</button>
-                        <button className={`nav-button ${page === "data" ? "active" : ""}`} onClick={() => setPage("data")}>Datos</button>
+                    {/* Navigation buttons */}
+                    <nav className="grid gap-1">
+                        <p className="px-1 text-[10px] uppercase tracking-[0.14em] text-stone-300/60">Navegacion</p>
+                        {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+                            <button
+                                key={id}
+                                type="button"
+                                className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-all ${
+                                    currentView === id
+                                        ? "bg-white text-[color:var(--color-clinic-green)] shadow-md"
+                                        : "text-stone-200 hover:bg-white/12"
+                                }`}
+                                onClick={() => { setCurrentView(id); setIsMobileMenuOpen(false); }}
+                            >
+                                <Icon size={17} className={currentView === id ? "text-[color:var(--color-clinic-green)]" : "text-stone-300/80"} />
+                                {label}
+                            </button>
+                        ))}
                     </nav>
-                </div>
-            </header>
 
-            <main className="container main stack">
-                <Disclaimer />
+                    {/* Patient list */}
+                    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
+                        <p className="px-1 text-[10px] uppercase tracking-[0.14em] text-stone-300/60">Pacientes ({filteredPatients.length})</p>
+                        {filteredPatients.map((patient, index) => (
+                            <article
+                                key={patient.paciente_id}
+                                draggable
+                                onDragStart={() => setDraggedPatientId(patient.paciente_id)}
+                                onDragEnd={() => setDraggedPatientId(null)}
+                            >
+                                <button
+                                    className="w-full rounded-[18px] border border-white/8 bg-white/6 px-4 py-3 text-left transition hover:bg-white/12 hover:-translate-y-0.5 active:scale-[0.98]"
+                                    type="button"
+                                    onClick={() => { openPatient(patient.paciente_id); setIsMobileMenuOpen(false); }}
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <strong className="text-sm font-semibold">Paciente {patient.paciente_id}</strong>
+                                        <span className="text-xs text-stone-300/60">#{index + 1}</span>
+                                    </div>
+                                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-stone-200/70">
+                                        <span>IET-P {fmtNumber(patient.ietp)}</span>
+                                        <span>·</span>
+                                        <span>{patient.sexo}</span>
+                                        <span>·</span>
+                                        <span>{patient.edad} a</span>
+                                    </div>
+                                    <div className="mt-2 flex flex-wrap gap-1.5">
+                                        <span className="inline-flex rounded-full bg-[rgba(216,231,222,0.22)] px-2 py-0.5 text-[11px]">{humanize(patient.prioridad_relativa_mvp)}</span>
+                                    </div>
+                                </button>
+                            </article>
+                        ))}
+                    </div>
 
-                {loadError ? <div className="error">{loadError}</div> : null}
-                {!loadError && patients.length === 0 ? <div className="loading">Cargando datos...</div> : null}
+                    {/* Doctor footer */}
+                    <div className="grid gap-2 border-t border-white/10 pt-4">
+                        <div className="flex items-center gap-3 rounded-[20px] border border-white/10 bg-white/8 px-4 py-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-sm font-semibold text-[color:var(--color-clinic-green)]">
+                                {DOCTOR.avatar}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold">{DOCTOR.name}</p>
+                                <p className="truncate text-xs text-stone-300/65">{DOCTOR.role}</p>
+                            </div>
+                            <button className="rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20" type="button" aria-label="Cerrar sesion">
+                                <LogOut size={15} />
+                            </button>
+                        </div>
+                    </div>
+                </aside>
 
-                {patients.length > 0 && page === "overview" ? (
-                    <Overview patients={filteredPatients} onSelectPatient={goToPatient} />
-                ) : null}
+                <main className="flex min-h-screen flex-col gap-6 p-4 lg:p-8">
+                    {/* Desktop collapsed sidebar toggle */}
+                    {!isSidebarOpen ? (
+                        <button
+                            className="fixed left-4 top-4 z-50 hidden lg:flex rounded-2xl bg-[color:var(--color-clinic-green)] p-3 text-white shadow-[var(--shadow-clinic)] transition hover:-translate-y-0.5"
+                            type="button"
+                            aria-label="Mostrar menu lateral"
+                            onClick={() => setIsSidebarOpen(true)}
+                        >
+                            <Menu size={18} />
+                        </button>
+                    ) : null}
 
-                {patients.length > 0 && page === "equity" ? (
-                    <Equity patients={filteredPatients} onSelectPatient={goToPatient} />
-                ) : null}
+                    <header className="grid gap-4 md:flex md:items-start md:justify-between">
+                        <div>
+                            <p className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">{currentMeta.eyebrow}</p>
+                            <h1 className="mt-1 text-3xl font-semibold tracking-[-0.04em] md:text-4xl lg:text-5xl">{currentMeta.heading}</h1>
+                            <p className="mt-2 max-w-2xl text-sm leading-6 text-[color:var(--color-clinic-soft)]">{currentMeta.description}</p>
+                        </div>
 
-                {patients.length > 0 && page === "clusters" ? (
-                    <Clusters patients={filteredPatients} clusterSummary={clusters} onSelectPatient={goToPatient} />
-                ) : null}
+                        {patients.length > 0 ? (
+                            <div className="flex flex-col gap-3 md:items-end md:min-w-[380px]">
+                                <div className="flex w-full flex-wrap gap-2 rounded-[22px] border border-[color:var(--color-clinic-border)] bg-[rgba(255,250,244,0.92)] p-3 shadow-[var(--shadow-clinic)]">
+                                    <label className="relative min-w-0 flex-1">
+                                        <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[color:var(--color-clinic-soft)]" />
+                                        <input
+                                            className="w-full rounded-xl border border-[color:var(--color-clinic-border)] bg-white px-10 py-2.5 text-sm outline-none placeholder:text-[color:var(--color-clinic-soft)]"
+                                            type="search"
+                                            value={search}
+                                            onChange={(event) => setSearch(event.target.value)}
+                                            placeholder="Buscar paciente..."
+                                        />
+                                    </label>
+                                    <button
+                                        type="button"
+                                        className="inline-flex items-center gap-2 rounded-xl bg-[color:var(--color-clinic-green)] px-4 py-2.5 text-sm font-medium text-white transition hover:-translate-y-0.5"
+                                        onClick={() => setAreFiltersOpen((current) => !current)}
+                                    >
+                                        <Filter size={15} />
+                                        <span className="hidden sm:inline">Filtros</span>
+                                        <ChevronDown size={14} className={`transition ${areFiltersOpen ? "rotate-180" : ""}`} />
+                                    </button>
+                                    {currentView === "records" ? (
+                                        <button
+                                            className="inline-flex items-center gap-2 rounded-xl border border-[color:var(--color-clinic-border)] bg-white px-4 py-2.5 text-sm font-medium text-[color:var(--color-clinic-green)] transition hover:-translate-y-0.5"
+                                            type="button"
+                                            onClick={addComparisonSlot}
+                                        >
+                                            <Scale size={15} />
+                                            <span className="hidden sm:inline">Anadir ventana</span>
+                                        </button>
+                                    ) : null}
+                                </div>
 
-                {patients.length > 0 && page === "patient" ? (
-                    <PatientPage
-                        patients={filteredPatients}
-                        allPatients={patients}
-                        selectedPatientId={selectedPatientId}
-                        onSelectPatient={setSelectedPatientId}
-                    />
-                ) : null}
+                                {areFiltersOpen ? (
+                                    <div className="grid grid-cols-2 gap-2 rounded-[22px] border border-[color:var(--color-clinic-border)] bg-[rgba(255,250,244,0.96)] p-4 shadow-[var(--shadow-clinic)] w-full md:min-w-[380px]">
+                                        {[
+                                            { label: "Territorio", value: territorio, onChange: setTerritorio, options: territorios, all: "Todos" },
+                                            { label: "Ruralidad", value: ruralidad, onChange: setRuralidad, options: ruralidades, all: "Todas" },
+                                            { label: "Sexo", value: sexo, onChange: setSexo, options: sexos, all: "Todos" },
+                                            { label: "Ruta", value: ruta, onChange: setRuta, options: rutas, all: "Todas", fmt: humanize }
+                                        ].map(({ label, value, onChange, options, all, fmt }) => (
+                                            <div key={label} className="col-span-2 sm:col-span-1">
+                                                <label className="mb-1 block text-[10px] uppercase tracking-[0.1em] text-[color:var(--color-clinic-soft)]">{label}</label>
+                                                <select
+                                                    className="w-full rounded-xl border border-[color:var(--color-clinic-border)] bg-white px-3 py-2 text-sm outline-none"
+                                                    value={value}
+                                                    onChange={(e) => onChange(e.target.value)}
+                                                >
+                                                    <option value="todos">{all}</option>
+                                                    {options.map((item) => <option key={item} value={item}>{fmt ? fmt(item) : item}</option>)}
+                                                </select>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : null}
+                            </div>
+                        ) : null}
+                    </header>
 
-                {patients.length > 0 && page === "correlations" ? (
-                    <Correlations correlations={correlations} />
-                ) : null}
+                    {loadError ? <div className="rounded-[20px] border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-800">{loadError}</div> : null}
 
-                {patients.length > 0 && page === "data" ? (
-                    <DataPage patients={filteredPatients} onSelectPatient={goToPatient} />
-                ) : null}
-            </main>
+                    {!loadError && patients.length === 0 ? (
+                        <div className="rounded-[20px] border border-[color:var(--color-clinic-border)] bg-[color:var(--color-clinic-panel)] px-4 py-4 text-sm">
+                            Cargando expedientes...
+                        </div>
+                    ) : null}
+
+                    {!loadError && patients.length > 0 && currentView === "home" ? (
+                        <HomeDashboard patients={patients} onOpenRecords={() => setCurrentView("records")} onOpenPatient={openPatient} />
+                    ) : null}
+
+                    {!loadError && patients.length > 0 && currentView === "records" ? (
+                        <section className="grid gap-6">
+                            {filteredPatients.length === 0 ? (
+                                <div className="rounded-[20px] border border-[color:var(--color-clinic-border)] bg-[color:var(--color-clinic-panel)] px-4 py-4 text-sm">
+                                    No hay pacientes que coincidan con los filtros actuales.
+                                </div>
+                            ) : null}
+
+                            <div className="grid gap-6 xl:grid-cols-2 2xl:grid-cols-3">
+                                {slotsWithPatients.map((slot, index) => (
+                                    <div
+                                        key={slot.id}
+                                        className={`grid gap-4 rounded-[30px] border border-dashed p-2 transition ${draggedPatientId ? "border-[color:var(--color-clinic-green)] bg-white/40" : "border-transparent"}`}
+                                        onDragOver={(event) => event.preventDefault()}
+                                        onDrop={(event) => {
+                                            event.preventDefault();
+                                            if (draggedPatientId) assignPatientToSlot(slot.id, draggedPatientId);
+                                            setDraggedPatientId(null);
+                                        }}
+                                    >
+                                        <div className="flex items-center justify-between gap-3 rounded-[22px] border border-[color:var(--color-clinic-border)] bg-[rgba(255,250,244,0.92)] px-4 py-3 shadow-[var(--shadow-clinic)]">
+                                            <div>
+                                                <p className="text-[10px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Ventana {index + 1}</p>
+                                                <p className="mt-0.5 text-sm text-[color:var(--color-clinic-soft)]">
+                                                    {slot.patient ? `Paciente ${slot.patient.paciente_id}` : "Suelta un paciente aqui"}
+                                                </p>
+                                            </div>
+                                            <button
+                                                className="rounded-xl bg-[color:var(--color-clinic-green-soft)] px-3 py-1.5 text-xs font-medium transition hover:opacity-80 disabled:opacity-40"
+                                                type="button"
+                                                onClick={() => removeSlot(slot.id)}
+                                                disabled={recordSlots.length === 1}
+                                            >
+                                                Cerrar
+                                            </button>
+                                        </div>
+
+                                        {slot.patient ? (
+                                            <PatientRecord
+                                                patient={slot.patient}
+                                                allPatients={patients}
+                                                slotLabel={`Expediente ${index + 1}`}
+                                                onOpenPatient={(patientId) => assignPatientToSlot(slot.id, patientId)}
+                                            />
+                                        ) : (
+                                            <div className="rounded-[28px] border border-[color:var(--color-clinic-border)] bg-[rgba(255,250,244,0.92)] p-10 text-center shadow-[var(--shadow-clinic)]">
+                                                <UserRound className="mx-auto text-[color:var(--color-clinic-soft)]" />
+                                                <p className="mt-4 text-lg font-semibold">Sin expediente asignado</p>
+                                                <p className="mt-2 text-sm text-[color:var(--color-clinic-soft)]">Arrastra un paciente desde el menu lateral y sueltalo en esta ventana.</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    ) : null}
+
+                    {!loadError && patients.length > 0 && currentView === "analytics" ? (
+                        <AnalyticsHub patients={filteredPatients} clusters={clusters} correlations={correlations} onOpenPatient={openPatient} />
+                    ) : null}
+
+                    {currentView === "terms" ? <TermsPage /> : null}
+                </main>
+            </div>
         </div>
     );
 }

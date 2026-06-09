@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+@theme {
+    --color-clinic-cream: #f4efe6;
+    --color-clinic-panel: #fffdf8;
+    --color-clinic-ink: #1f2b29;
+    --color-clinic-soft: #5e6b68;
+    --color-clinic-green: #16352f;
+    --color-clinic-green-soft: #d8e7de;
+    --color-clinic-border: rgba(59, 71, 67, 0.14);
+    --shadow-clinic: 0 18px 40px rgba(38, 48, 45, 0.08);
+    --shadow-clinic-strong: 0 28px 60px rgba(28, 39, 36, 0.16);
+}
+
+@layer base {
+    body {
+        min-height: 100vh;
+        margin: 0;
+        color: var(--color-clinic-ink);
+        font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+        background:
+            radial-gradient(circle at top left, rgba(255, 255, 255, 0.85), transparent 28%),
+            linear-gradient(135deg, #efe5d7 0%, #f7f3eb 54%, #e5efe8 100%);
+    }
+}
+
+@layer components {
+    .stack {
+        @apply grid gap-6;
+    }
+
+    .grid-2 {
+        @apply grid gap-6 xl:grid-cols-2;
+    }
+
+    .grid-4 {
+        @apply grid gap-4 sm:grid-cols-2 xl:grid-cols-4;
+    }
+
+    .card {
+        @apply rounded-[28px] border p-6 shadow-[var(--shadow-clinic)];
+        border-color: var(--color-clinic-border);
+        background: rgba(255, 250, 244, 0.92);
+    }
+
+    .card-title {
+        @apply m-0 text-2xl font-semibold tracking-[-0.04em];
+    }
+
+    .card-subtitle {
+        @apply mt-2 text-sm leading-6;
+        color: var(--color-clinic-soft);
+    }
+
+    .metric-label {
+        @apply text-sm;
+        color: var(--color-clinic-soft);
+    }
+
+    .metric-value {
+        @apply mt-2 text-3xl font-semibold tracking-[-0.04em];
+    }
+
+    .metric-hint {
+        @apply mt-2 text-sm;
+        color: var(--color-clinic-soft);
+    }
+
+    .table-wrap {
+        @apply mt-4 overflow-x-auto;
+    }
+
+    .table {
+        @apply min-w-full border-separate border-spacing-0 text-left text-sm;
+    }
+
+    .table th {
+        @apply border-b px-3 py-3 font-medium whitespace-nowrap;
+        border-color: var(--color-clinic-border);
+        color: var(--color-clinic-soft);
+    }
+
+    .table td {
+        @apply border-b px-3 py-3 align-top;
+        border-color: rgba(59, 71, 67, 0.08);
+    }
+
+    .clickable-row {
+        @apply cursor-pointer transition hover:bg-[rgba(216,231,222,0.24)];
+    }
+
+    .nav-button {
+        @apply inline-flex rounded-full px-4 py-2 text-sm transition;
+        background: var(--color-clinic-green-soft);
+        color: var(--color-clinic-ink);
+    }
+
+    .nav-button.active {
+        background: var(--color-clinic-green);
+        color: white;
+    }
+
+    .analytics-scope .js-plotly-plot,
+    .analytics-scope .plot-container {
+        @apply w-full;
+    }
+}
