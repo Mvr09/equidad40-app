@@ -66,7 +66,7 @@ export function Overview({ patients, kpis, totalPatients, onSelectPatient }: Pro
                     <h2 className="hero-title">Priorizacion relativa, equidad y barreras en una vista accionable</h2>
                     <p className="hero-copy">
                         Mostrando {patients.length} de {totalPatients} pacientes ({fmtPercent(visiblePct)} del universo).
-                        Los KPIs globales vienen de kpis_app.csv y los graficos usan equidad40_app_final_descriptivo.csv.
+                        Los indicadores y graficos se extrajeron tras procesar y analizar los datos originales.
                     </p>
                 </div>
                 <div className="hero-meter" aria-label="Cobertura del filtro">
