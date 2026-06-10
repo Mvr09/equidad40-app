@@ -3,6 +3,7 @@ import {
     Pill, Plus, Save, Stethoscope, Trash2, Users, X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
     generateAppointments, generateIntrinsicData, generateMedicalHistory,
     generateProcedureSteps, generateTSI,
@@ -18,6 +19,8 @@ type Props = {
     patient: Patient;
     allPatients: Patient[];
     onOpenPatient: (id: string) => void;
+    isReviewed?: boolean;
+    onToggleReviewed?: () => void;
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -154,9 +157,11 @@ function FrequencyPicker({ value, onChange }: { value: string; onChange: (v: str
 
 // ─── AppointmentModal ─────────────────────────────────────────────────────────
 
-function AppointmentModal({ appt, isNew, conditionNames, onSave, onClose }: {
+function AppointmentModal({ appt, isNew, conditionNames, onSave, onDelete, onClose }: {
     appt: Appointment; isNew?: boolean; conditionNames: string[];
-    onSave: (a: Appointment) => void; onClose: () => void;
+    onSave: (a: Appointment) => void;
+    onDelete?: () => void;
+    onClose: () => void;
 }) {
     const [draft, setDraft] = useState<Appointment>({
         ...appt,
@@ -164,52 +169,71 @@ function AppointmentModal({ appt, isNew, conditionNames, onSave, onClose }: {
     });
     const set = (k: keyof Appointment, v: string) => setDraft((d) => ({ ...d, [k]: v }));
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4" onClick={onClose}>
-            <div className="w-full max-w-md rounded-[24px] bg-white shadow-2xl p-6 grid gap-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+    const content = (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            onClick={onClose}
+            style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0 }}
+        >
+            <div className="w-full max-w-2xl rounded-[28px] bg-white shadow-[0_32px_80px_rgba(0,0,0,0.25)] p-8 grid gap-5 max-h-[90vh] overflow-y-auto"
+                onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center justify-between">
-                    <h3 className="text-base font-bold">{isNew ? "Nueva cita" : "Editar cita"}</h3>
-                    <button onClick={onClose} className="rounded-full p-1.5 hover:bg-slate-100"><X size={16} /></button>
+                    <h3 className="text-xl font-bold tracking-tight">{isNew ? "Nueva cita" : "Editar cita"}</h3>
+                    <button onClick={onClose} className="rounded-full p-2 hover:bg-slate-100 transition"><X size={18} /></button>
                 </div>
 
-                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Fecha</label>
-                    <input type="date" className={iCls} value={draft.fecha} onChange={(e) => set("fecha", e.target.value)} /></div>
+                <div className="grid grid-cols-2 gap-4">
+                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1.5">Fecha</label>
+                        <input type="date" className={iCls} value={draft.fecha} onChange={(e) => set("fecha", e.target.value)} /></div>
+                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1.5">Estado</label>
+                        <select className={iCls} value={draft.estado} onChange={(e) => set("estado", e.target.value as Appointment["estado"])}>
+                            <option value="completada">Completada</option>
+                            <option value="pendiente">Pendiente</option>
+                            <option value="cancelada">Cancelada</option>
+                        </select></div>
+                </div>
 
-                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Tipo de cita</label>
+                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1.5">Tipo de cita</label>
                     <input type="text" className={iCls} value={draft.tipo} onChange={(e) => set("tipo", e.target.value)} /></div>
 
-                <div className="grid grid-cols-2 gap-3">
-                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Médico</label>
+                <div className="grid grid-cols-2 gap-4">
+                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1.5">Médico</label>
                         <input type="text" className={iCls} value={draft.medico} onChange={(e) => set("medico", e.target.value)} /></div>
-                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Especialidad</label>
+                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1.5">Especialidad</label>
                         <input type="text" className={iCls} value={draft.especialidad} onChange={(e) => set("especialidad", e.target.value)} /></div>
                 </div>
 
-                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Estado</label>
-                    <select className={iCls} value={draft.estado} onChange={(e) => set("estado", e.target.value as Appointment["estado"])}>
-                        <option value="completada">Completada</option>
-                        <option value="pendiente">Pendiente</option>
-                        <option value="cancelada">Cancelada</option>
-                    </select></div>
-
                 {conditionNames.length > 0 && (
-                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Condición relacionada</label>
+                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1.5">Condición relacionada</label>
                         <select className={iCls} value={draft.condicion ?? ""} onChange={(e) => set("condicion", e.target.value)}>
                             <option value="">— Sin vincular —</option>
                             {conditionNames.map((n) => <option key={n} value={n}>{n}</option>)}
                         </select></div>
                 )}
 
-                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Resultado / notas</label>
-                    <textarea rows={3} className={`${iCls} resize-none`} value={draft.resultado} onChange={(e) => set("resultado", e.target.value)} /></div>
+                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1.5">Resultado / notas</label>
+                    <textarea rows={4} className={`${iCls} resize-none`} value={draft.resultado} onChange={(e) => set("resultado", e.target.value)} /></div>
 
-                <button className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[color:var(--color-clinic-green)] py-2.5 text-sm font-semibold text-white hover:opacity-90"
-                    onClick={() => { onSave({ ...draft, fecha: formatISODate(draft.fecha) }); onClose(); }}>
-                    <Save size={15} />{isNew ? "Crear cita" : "Guardar cambios"}
-                </button>
+                <div className="flex gap-3">
+                    {!isNew && onDelete && (
+                        <button
+                            className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-100"
+                            onClick={() => { onDelete(); onClose(); }}
+                        >
+                            <Trash2 size={15} />Eliminar cita
+                        </button>
+                    )}
+                    <button
+                        className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[color:var(--color-clinic-green)] py-2.5 text-sm font-semibold text-white hover:opacity-90 transition"
+                        onClick={() => { onSave({ ...draft, fecha: formatISODate(draft.fecha) }); onClose(); }}
+                    >
+                        <Save size={15} />{isNew ? "Crear cita" : "Guardar cambios"}
+                    </button>
+                </div>
             </div>
         </div>
     );
+
+    return createPortal(content, document.body);
 }
 
 // ─── RiverFlow (read-only) ────────────────────────────────────────────────────
@@ -336,9 +360,10 @@ function EditableRiverFlow({ steps, onChange }: { steps: ProcedureStep[]; onChan
 
 // ─── ConditionItem ────────────────────────────────────────────────────────────
 
-function ConditionItem({ cond, patientId, onSave }: {
+function ConditionItem({ cond, patientId, onSave, onDelete }: {
     cond: MedicalCondition; patientId: string;
     onSave: (updated: MedicalCondition) => void;
+    onDelete?: () => void;
 }) {
     const [open, setOpen] = useState(cond.estado === "activo");
     const [editing, setEditing] = useState(false);
@@ -380,11 +405,21 @@ function ConditionItem({ cond, patientId, onSave }: {
                     }
                     {editing
                         ? <button className="flex items-center gap-1 rounded-full bg-[color:var(--color-clinic-green)] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90" onClick={handleSave}><Save size={11} />Guardar</button>
-                        : <button
-                            className="flex items-center gap-1 rounded-full border border-[color:var(--color-clinic-border)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--color-clinic-soft)] transition hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)] hover:bg-[rgba(22,53,47,0.05)]"
-                            onClick={() => { setOpen(true); setEditing(true); }}>
-                            <Pencil size={11} />Editar
-                          </button>
+                        : <>
+                            <button
+                                className="flex items-center gap-1 rounded-full border border-[color:var(--color-clinic-border)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--color-clinic-soft)] transition hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)] hover:bg-[rgba(22,53,47,0.05)]"
+                                onClick={() => { setOpen(true); setEditing(true); }}>
+                                <Pencil size={11} />Editar
+                            </button>
+                            {onDelete && (
+                                <button
+                                    className="flex items-center justify-center rounded-full border border-[color:var(--color-clinic-border)] p-0.5 text-[color:var(--color-clinic-soft)] transition hover:border-red-300 hover:text-red-500 hover:bg-red-50"
+                                    title="Eliminar condición"
+                                    onClick={onDelete}>
+                                    <Trash2 size={12} />
+                                </button>
+                            )}
+                          </>
                     }
                     <span className="cursor-pointer" onClick={() => setOpen((v) => !v)}>
                         {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -519,19 +554,141 @@ function AppointmentCard({ appt, onEdit }: { appt: Appointment; onEdit: () => vo
     );
 }
 
+// ─── NewConditionModal ────────────────────────────────────────────────────────
+
+function NewConditionModal({ onSave, onClose }: {
+    onSave: (cond: MedicalCondition) => void;
+    onClose: () => void;
+}) {
+    const [draft, setDraft] = useState<MedicalCondition>({
+        nombre: "",
+        cie10: "",
+        estado: "activo",
+        desde: new Date().toISOString().slice(0, 7).replace("-", "/"),
+        descripcion: "",
+        medicacion: [],
+        observaciones: "",
+        proxima_revision: "",
+        especialista: "",
+        organos: [],
+    });
+
+    const canSave = draft.nombre.trim().length > 0;
+
+    function handleSave() {
+        if (!canSave) return;
+        onSave({ ...draft, desde: draft.desde || new Date().toISOString().slice(0, 7).replace("-", "/") });
+        onClose();
+    }
+
+    const content = (
+        <div
+            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0 }}
+            onClick={onClose}>
+            <div
+                className="w-full max-w-lg rounded-[28px] bg-white shadow-[0_32px_80px_rgba(0,0,0,0.25)] p-8 animate-fade-slide"
+                onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between mb-6">
+                    <h2 className="text-lg font-bold text-[color:var(--color-clinic-ink)]">Nueva condición médica</h2>
+                    <button onClick={onClose} className="rounded-full p-1.5 hover:bg-[color:var(--color-clinic-green-soft)] text-[color:var(--color-clinic-soft)]">
+                        <X size={18} />
+                    </button>
+                </div>
+
+                <div className="grid gap-4">
+                    {/* Nombre + CIE-10 */}
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className="mb-1.5 block text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Nombre *</label>
+                            <input
+                                autoFocus
+                                className="w-full rounded-[14px] border border-[color:var(--color-clinic-border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[color:var(--color-clinic-green)] focus:ring-2 focus:ring-[color:var(--color-clinic-green)]/10"
+                                placeholder="Ej. Hipertensión arterial"
+                                value={draft.nombre}
+                                onChange={(e) => setDraft((d) => ({ ...d, nombre: e.target.value }))}
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1.5 block text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Código CIE-10</label>
+                            <input
+                                className="w-full rounded-[14px] border border-[color:var(--color-clinic-border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[color:var(--color-clinic-green)] focus:ring-2 focus:ring-[color:var(--color-clinic-green)]/10"
+                                placeholder="Ej. I10"
+                                value={draft.cie10}
+                                onChange={(e) => setDraft((d) => ({ ...d, cie10: e.target.value }))}
+                            />
+                        </div>
+                    </div>
+
+                    {/* Estado + Desde */}
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className="mb-1.5 block text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Estado</label>
+                            <select
+                                className="w-full rounded-[14px] border border-[color:var(--color-clinic-border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[color:var(--color-clinic-green)]"
+                                value={draft.estado}
+                                onChange={(e) => setDraft((d) => ({ ...d, estado: e.target.value as MedicalCondition["estado"] }))}>
+                                <option value="activo">Activo</option>
+                                <option value="controlado">Controlado</option>
+                                <option value="resuelto">Resuelto</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="mb-1.5 block text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Desde</label>
+                            <input
+                                type="month"
+                                className="w-full rounded-[14px] border border-[color:var(--color-clinic-border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[color:var(--color-clinic-green)]"
+                                value={desdeToMonth(draft.desde)}
+                                onChange={(e) => setDraft((d) => ({ ...d, desde: monthToDesde(e.target.value) }))}
+                            />
+                        </div>
+                    </div>
+
+                    {/* Descripción */}
+                    <div>
+                        <label className="mb-1.5 block text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Descripción</label>
+                        <textarea
+                            rows={3}
+                            className="w-full rounded-[14px] border border-[color:var(--color-clinic-border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[color:var(--color-clinic-green)] focus:ring-2 focus:ring-[color:var(--color-clinic-green)]/10 resize-none"
+                            placeholder="Notas clínicas sobre esta condición…"
+                            value={draft.descripcion}
+                            onChange={(e) => setDraft((d) => ({ ...d, descripcion: e.target.value }))}
+                        />
+                    </div>
+                </div>
+
+                <div className="mt-6 flex justify-end gap-3">
+                    <button onClick={onClose}
+                        className="rounded-[14px] border border-[color:var(--color-clinic-border)] px-5 py-2.5 text-sm font-medium text-[color:var(--color-clinic-soft)] transition hover:bg-[color:var(--color-clinic-green-soft)]">
+                        Cancelar
+                    </button>
+                    <button onClick={handleSave} disabled={!canSave}
+                        className="flex items-center gap-2 rounded-[14px] bg-[color:var(--color-clinic-green)] px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40">
+                        <Plus size={15} />Añadir condición
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+    return createPortal(content, document.body);
+}
+
 // ─── PatientProfile ───────────────────────────────────────────────────────────
 
-export function PatientProfile({ patient, allPatients, onOpenPatient }: Props) {
+export function PatientProfile({ patient, allPatients, onOpenPatient, isReviewed = false, onToggleReviewed }: Props) {
     const [showMoreData, setShowMoreData] = useState<boolean | "all">(false);
     const [showSimilar, setShowSimilar] = useState(false);
     const [editedHistory, setEditedHistory] = useState<MedicalCondition[]>(() => generateMedicalHistory(patient));
     const [editedAppts, setEditedAppts] = useState<Appointment[]>(() => generateAppointments(patient));
     const [editingApptIdx, setEditingApptIdx] = useState<number | null>(null);
+    const [apptPage, setApptPage] = useState(0);
+    const [showNewCondModal, setShowNewCondModal] = useState(false);
+    const APPTS_PER_PAGE = 4;
 
     useEffect(() => {
         setEditedHistory(generateMedicalHistory(patient));
         setEditedAppts(generateAppointments(patient));
-        setShowMoreData(false); setShowSimilar(false); setEditingApptIdx(null);
+        setShowMoreData(false); setShowSimilar(false); setEditingApptIdx(null); setApptPage(0);
     }, [patient.paciente_id]);
 
     const name = useMemo(() => patientName(patient.paciente_id, patient.sexo), [patient]);
@@ -589,15 +746,27 @@ export function PatientProfile({ patient, allPatients, onOpenPatient }: Props) {
 
     return (
         <>
+            {showNewCondModal && (
+                <NewConditionModal
+                    onSave={(cond) => setEditedHistory((h) => [cond, ...h])}
+                    onClose={() => setShowNewCondModal(false)}
+                />
+            )}
+
             {editingApptIdx !== null && (
                 <AppointmentModal
                     appt={editingApptIdx === -1 ? newApptTemplate : editedAppts[editingApptIdx]}
                     isNew={editingApptIdx === -1}
                     conditionNames={conditionNames}
                     onSave={(updated) => {
-                        if (editingApptIdx === -1) setEditedAppts((a) => [updated, ...a]);
+                        if (editingApptIdx === -1) { setEditedAppts((a) => [updated, ...a]); setApptPage(0); }
                         else setEditedAppts((a) => a.map((x, i) => i === editingApptIdx ? updated : x));
                     }}
+                    onDelete={editingApptIdx !== -1 ? () => {
+                        const idx = editingApptIdx!;
+                        setEditedAppts((a) => a.filter((_, i) => i !== idx));
+                        setApptPage(0);
+                    } : undefined}
                     onClose={() => setEditingApptIdx(null)}
                 />
             )}
@@ -645,6 +814,23 @@ export function PatientProfile({ patient, allPatients, onOpenPatient }: Props) {
                                 <p className="text-2xl font-bold">{fmtNumber(patient.ietp)}</p>
                                 <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">IET-P</p>
                             </div>
+                            {onToggleReviewed && (
+                                <>
+                                    <div className="h-10 w-px bg-[color:var(--color-clinic-border)]" />
+                                    <button
+                                        type="button"
+                                        onClick={onToggleReviewed}
+                                        className={`flex flex-col items-center gap-1 rounded-[14px] border px-3 py-2 text-center transition hover:-translate-y-0.5 ${
+                                            isReviewed
+                                                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                                                : "border-[color:var(--color-clinic-border)] bg-white text-[color:var(--color-clinic-soft)] hover:border-emerald-300 hover:text-emerald-600"
+                                        }`}
+                                    >
+                                        <span className="text-xl font-bold">{isReviewed ? "✓" : "○"}</span>
+                                        <span className="text-[10px] uppercase tracking-wide">{isReviewed ? "Revisado" : "Revisar"}</span>
+                                    </button>
+                                </>
+                            )}
                         </div>
                     </section>
 
@@ -673,16 +859,10 @@ export function PatientProfile({ patient, allPatients, onOpenPatient }: Props) {
 
                     {/* ── DATOS DEL PACIENTE ────────────────────────────────── */}
                     <section className="pt-2">
+                        <div className="flex items-start gap-4">
+                            {/* Columna principal */}
+                            <div className="flex-1 min-w-0">
                         <h2 className="text-lg font-bold tracking-tight text-[color:var(--color-clinic-ink)]">Datos del paciente</h2>
-
-                        {/* Alergias — siempre visibles como alertas */}
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                            {alergias.map((a) => (
-                                <span key={a} className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${a === "Ninguna conocida" ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-red-50 text-red-700 ring-1 ring-red-200"}`}>
-                                    {a === "Ninguna conocida" ? "✓ Sin alergias" : `⚠ ${a}`}
-                                </span>
-                            ))}
-                        </div>
 
                         {/* 6 datos primarios */}
                         <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-4 md:grid-cols-3">
@@ -746,35 +926,99 @@ export function PatientProfile({ patient, allPatients, onOpenPatient }: Props) {
                                 </button>
                             )}
                         </div>
+                            </div>{/* fin columna principal */}
+
+                            {/* Alergias — columna derecha */}
+                            <div className="shrink-0 w-40 hidden sm:block">
+                                <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-2">Alergias</p>
+                                <div className="flex flex-col gap-1.5">
+                                    {alergias.map((a) => (
+                                        <span key={a} className={`rounded-2xl px-2.5 py-1.5 text-xs font-medium text-center leading-tight ${
+                                            a === "Ninguna conocida"
+                                                ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                                                : "bg-red-50 text-red-700 ring-1 ring-red-200"
+                                        }`}>
+                                            {a === "Ninguna conocida" ? "✓ Sin alergias" : `⚠ ${a}`}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                            {/* Alergias mobile: inline bajo el título */}
+                            <div className="sm:hidden w-full flex flex-wrap gap-1.5 mt-3">
+                                {alergias.map((a) => (
+                                    <span key={a} className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${a === "Ninguna conocida" ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-red-50 text-red-700 ring-1 ring-red-200"}`}>
+                                        {a === "Ninguna conocida" ? "✓ Sin alergias" : `⚠ ${a}`}
+                                    </span>
+                                ))}
+                            </div>
+                        </div>{/* fin flex wrapper */}
                     </section>
 
-                    {/* ── ÚLTIMAS CITAS ─────────────────────────────────────── */}
+                    {/* ── CITAS ─────────────────────────────────────────────── */}
                     <section className="border-t border-[color:var(--color-clinic-border)] pt-8">
-                        <div className="flex items-center justify-between gap-2 mb-4">
-                            <div className="flex items-center gap-2">
-                                <Stethoscope size={18} className="text-[color:var(--color-clinic-green)]" />
-                                <h2 className="text-lg font-bold tracking-tight text-[color:var(--color-clinic-ink)]">Citas</h2>
-                            </div>
-                            <button className="flex items-center gap-1.5 rounded-2xl border border-[color:var(--color-clinic-border)] bg-white px-3 py-1.5 text-xs font-medium text-[color:var(--color-clinic-soft)] transition hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)]"
-                                onClick={() => setEditingApptIdx(-1)}>
-                                <Plus size={13} />Nueva cita
-                            </button>
-                        </div>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            {editedAppts.map((appt, i) => (
-                                <AppointmentCard key={i} appt={appt} onEdit={() => setEditingApptIdx(i)} />
-                            ))}
-                        </div>
+                        {(() => {
+                            const totalApptPages = Math.max(1, Math.ceil(editedAppts.length / APPTS_PER_PAGE));
+                            const pageAppts = editedAppts.slice(apptPage * APPTS_PER_PAGE, (apptPage + 1) * APPTS_PER_PAGE);
+                            return (
+                                <>
+                                    <div className="flex items-center justify-between gap-2 mb-4">
+                                        <div className="flex items-center gap-2">
+                                            <Stethoscope size={18} className="text-[color:var(--color-clinic-green)]" />
+                                            <h2 className="text-lg font-bold tracking-tight text-[color:var(--color-clinic-ink)]">
+                                                Citas
+                                                <span className="ml-2 text-sm font-normal text-[color:var(--color-clinic-soft)]">({editedAppts.length})</span>
+                                            </h2>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            {totalApptPages > 1 && (
+                                                <div className="flex items-center gap-1 text-xs text-[color:var(--color-clinic-soft)]">
+                                                    <button disabled={apptPage === 0} onClick={() => setApptPage(p => p - 1)}
+                                                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-[color:var(--color-clinic-border)] transition hover:bg-[color:var(--color-clinic-green-soft)] disabled:opacity-30">
+                                                        <ChevronDown size={12} className="rotate-90" />
+                                                    </button>
+                                                    <span className="px-1">{apptPage + 1}/{totalApptPages}</span>
+                                                    <button disabled={apptPage === totalApptPages - 1} onClick={() => setApptPage(p => p + 1)}
+                                                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-[color:var(--color-clinic-border)] transition hover:bg-[color:var(--color-clinic-green-soft)] disabled:opacity-30">
+                                                        <ChevronDown size={12} className="-rotate-90" />
+                                                    </button>
+                                                </div>
+                                            )}
+                                            <button className="flex items-center gap-1.5 rounded-2xl border border-[color:var(--color-clinic-border)] bg-white px-3 py-1.5 text-xs font-medium text-[color:var(--color-clinic-soft)] transition hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)]"
+                                                onClick={() => setEditingApptIdx(-1)}>
+                                                <Plus size={13} />Nueva cita
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        {pageAppts.map((appt, i) => {
+                                            const realIdx = apptPage * APPTS_PER_PAGE + i;
+                                            return <AppointmentCard key={realIdx} appt={appt} onEdit={() => setEditingApptIdx(realIdx)} />;
+                                        })}
+                                    </div>
+                                </>
+                            );
+                        })()}
                     </section>
 
                     {/* ── HISTORIAL MÉDICO ──────────────────────────────────── */}
                     <section className="border-t border-[color:var(--color-clinic-border)] pt-8">
-                        <h2 className="mb-5 text-lg font-bold tracking-tight text-[color:var(--color-clinic-ink)]">Historial médico</h2>
+                        <div className="flex items-center justify-between gap-2 mb-5">
+                            <h2 className="text-lg font-bold tracking-tight text-[color:var(--color-clinic-ink)]">Historial médico</h2>
+                            <button
+                                className="flex items-center gap-1.5 rounded-2xl border border-[color:var(--color-clinic-border)] bg-white px-3 py-1.5 text-xs font-medium text-[color:var(--color-clinic-soft)] transition hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)]"
+                                onClick={() => setShowNewCondModal(true)}>
+                                <Plus size={13} />Nueva condición
+                            </button>
+                        </div>
                         <div className="grid gap-5">
                             {editedHistory.map((cond, i) => (
-                                <ConditionItem key={cond.nombre} cond={cond} patientId={patient.paciente_id}
-                                    onSave={(updated) => setEditedHistory((h) => h.map((x, j) => j === i ? updated : x))} />
+                                <ConditionItem key={cond.nombre + i} cond={cond} patientId={patient.paciente_id}
+                                    onSave={(updated) => setEditedHistory((h) => h.map((x, j) => j === i ? updated : x))}
+                                    onDelete={() => setEditedHistory((h) => h.filter((_, j) => j !== i))} />
                             ))}
+                            {editedHistory.length === 0 && (
+                                <p className="text-sm text-[color:var(--color-clinic-soft)] italic">Sin condiciones registradas.</p>
+                            )}
                         </div>
                     </section>
 
