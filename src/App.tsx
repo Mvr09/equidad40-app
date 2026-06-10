@@ -192,6 +192,7 @@ function HomeDashboard({
 
     return (
         <section className="grid gap-6 animate-fade-slide">
+            
             {/* Hero */}
             <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
                 <div className="relative overflow-hidden rounded-[28px] border border-[color:var(--color-clinic-border)] bg-[rgba(255,250,244,0.94)] p-7 shadow-[var(--shadow-clinic-strong)]">
