@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MetricCard } from "../components/MetricCard";
 import { PatientHistoryFlow } from "../components/PatientHistoryFlow";
 import { PatientRadar } from "../components/PatientRadar";
@@ -22,6 +22,11 @@ export function PatientPage({
     onSelectPatient
 }: Props) {
     const [perspective, setPerspective] = useState<Perspective>("cluster");
+    const [patientQuery, setPatientQuery] = useState(selectedPatientId ?? "");
+
+    useEffect(() => {
+        if (selectedPatientId) setPatientQuery(selectedPatientId);
+    }, [selectedPatientId]);
 
     const sorted = useMemo(() => {
         return [...patients].sort((a, b) => a.paciente_id.localeCompare(b.paciente_id));
@@ -29,6 +34,7 @@ export function PatientPage({
 
     const patient =
         allPatients.find((item) => item.paciente_id === selectedPatientId) ??
+        allPatients.find((item) => item.paciente_id === patientQuery.trim()) ??
         sorted[0];
 
     if (!patient) {
@@ -64,6 +70,39 @@ export function PatientPage({
                 </div>
 
                 <div className="perspective-controls">
+                    <label>
+                        Buscar paciente
+                        <input
+                            className="input"
+                            list="patient-options"
+                            placeholder="Escribe ID de paciente"
+                            value={patientQuery}
+                            onChange={(event) => setPatientQuery(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                    const match = allPatients.find((item) => item.paciente_id === patientQuery.trim());
+                                    if (match) onSelectPatient(match.paciente_id);
+                                }
+                            }}
+                        />
+                        <datalist id="patient-options">
+                            {allPatients.map((item) => (
+                                <option key={item.paciente_id} value={item.paciente_id}>
+                                    IET-P {fmtNumber(item.ietp)} - {humanize(item.ruta_recomendada)}
+                                </option>
+                            ))}
+                        </datalist>
+                    </label>
+                    <button
+                        className="secondary-action"
+                        type="button"
+                        onClick={() => {
+                            const match = allPatients.find((item) => item.paciente_id === patientQuery.trim());
+                            if (match) onSelectPatient(match.paciente_id);
+                        }}
+                    >
+                        Abrir paciente
+                    </button>
                     <label>
                         Perspectiva
                         <select

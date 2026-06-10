@@ -214,12 +214,10 @@ export function Dashboard({ patients, onSelectPatient, onNavigate }: Props) {
                 </div>
             </div>
 
-            <div className="grid-2">
-                <div className="card">
-                    <h2 className="card-title">Ranking para revision humana</h2>
-                    <p className="card-subtitle">Casos que conviene abrir primero. Click en una fila para ver la explicacion completa.</p>
-                    <PatientTable patients={clinicalQueue} limit={12} onSelectPatient={onSelectPatient} variant="full" />
-                </div>
+            <div className="card">
+                <h2 className="card-title">Ranking para revision humana</h2>
+                <p className="card-subtitle">Casos que conviene abrir primero. Click en una fila para ver la explicacion completa.</p>
+                <PatientTable patients={clinicalQueue} limit={12} onSelectPatient={onSelectPatient} variant="full" />
             </div>
 
             <details className="details-panel">
