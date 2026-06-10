@@ -1,0 +1,801 @@
+import {
+    ChevronDown, ChevronUp, GripVertical, Pencil,
+    Pill, Plus, Save, Stethoscope, Trash2, Users, X,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+    generateAppointments, generateIntrinsicData, generateMedicalHistory,
+    generateProcedureSteps, generateTSI,
+    type Appointment, type MedicalCondition, type ProcedureStep,
+} from "../lib/mockData";
+import { fmtNumber, humanize } from "../lib/format";
+import { patientInitials, patientName } from "../lib/names";
+import type { Patient } from "../types";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type Props = {
+    patient: Patient;
+    allPatients: Patient[];
+    onOpenPatient: (id: string) => void;
+};
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const MEDICATION_CATALOG = [
+    "AAS", "Alendronato", "Alprazolam", "Apixabán", "Atorvastatina",
+    "Bisoprolol", "Calcio + Vitamina D3", "Carvedilol", "Clopidogrel",
+    "Condroitín sulfato", "Diosmina/Hesperidina", "Doxazosina",
+    "Empagliflozina", "Enalapril", "Espironolactona", "Fenofibrato",
+    "Furosemida", "Ibuprofeno", "Insulina glargina", "Levotiroxina sódica",
+    "Lisinopril", "Lorazepam", "Losartán", "Metformina", "Metoprolol",
+    "Omeprazol", "Pantoprazol", "Paracetamol", "Ramipril", "Rivaroxabán",
+    "Rosuvastatina", "Sacubitril/Valsartán", "Salbutamol",
+    "Salmeterol/Fluticasona", "Sertralina", "Simvastatina",
+    "Sitagliptina", "Tiotropio", "Tramadol", "Valsartán", "CPAP",
+];
+
+const FREQ_PRESETS = [
+    "1 comp./24h (mañana)",
+    "1 comp./24h (noche)",
+    "1 comp./24h en ayunas",
+    "1 comp./12h",
+    "1 comp./8h",
+    "1 comp./6h",
+    "1 comp. semanal (en ayunas)",
+    "Según necesidad (máx. 3×/sem)",
+    "Durante todo el sueño nocturno",
+];
+
+const DOSE_UNITS = ["mg", "mcg", "g", "UI", "cm H₂O", "ml", "inhalación/es"];
+
+const MONTHS_ES: Record<string, string> = {
+    "ene.": "01", "feb.": "02", "mar.": "03", "abr.": "04",
+    "may.": "05", "jun.": "06", "jul.": "07", "ago.": "08",
+    "sep.": "09", "oct.": "10", "nov.": "11", "dic.": "12",
+};
+
+function parseSpanishDate(d: string): string {
+    const p = d.trim().split(/\s+/);
+    if (p.length === 3) return `${p[2]}-${MONTHS_ES[p[1]] ?? "01"}-${p[0].padStart(2, "0")}`;
+    return "2026-01-01";
+}
+function formatISODate(iso: string): string {
+    if (!iso) return "";
+    return new Date(iso + "T12:00:00").toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
+}
+function desdeToMonth(desde: string): string {
+    const [mm, yyyy] = desde.split("/");
+    return `${yyyy ?? "2020"}-${(mm ?? "01").padStart(2, "0")}`;
+}
+function monthToDesde(val: string): string {
+    const [yyyy, mm] = val.split("-");
+    return `${mm}/${yyyy}`;
+}
+
+const iCls = "w-full rounded-xl border border-[color:var(--color-clinic-border)] bg-white px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--color-clinic-green)]";
+
+// ─── StateBadge ───────────────────────────────────────────────────────────────
+
+function StateBadge({ estado }: { estado: MedicalCondition["estado"] }) {
+    const s = { activo: "bg-red-100 text-red-700", controlado: "bg-amber-100 text-amber-700", resuelto: "bg-emerald-100 text-emerald-700" };
+    return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${s[estado]}`}>{estado}</span>;
+}
+
+// ─── MedSearch (custom autocomplete) ─────────────────────────────────────────
+
+function MedSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+    const [open, setOpen] = useState(false);
+    const filtered = MEDICATION_CATALOG.filter(m => m.toLowerCase().includes(value.toLowerCase())).slice(0, 8);
+    return (
+        <div className="relative">
+            <input
+                className={`${iCls} text-xs`}
+                value={value}
+                placeholder="Buscar medicamento…"
+                onChange={(e) => { onChange(e.target.value); setOpen(true); }}
+                onFocus={() => setOpen(true)}
+                onBlur={() => setTimeout(() => setOpen(false), 150)}
+            />
+            {open && filtered.length > 0 && (
+                <div className="absolute left-0 top-full z-50 mt-1 w-full rounded-xl border border-[color:var(--color-clinic-border)] bg-white shadow-xl overflow-hidden">
+                    {filtered.map((m) => (
+                        <button key={m} type="button" className="w-full px-3 py-2 text-left text-xs hover:bg-[rgba(22,53,47,0.06)]"
+                            onMouseDown={(e) => { e.preventDefault(); onChange(m); setOpen(false); }}>
+                            {m}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ─── DoseInput ────────────────────────────────────────────────────────────────
+
+function DoseInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+    const match = value.match(/^([\d.,]+)\s*(.*)$/);
+    const num = match?.[1] ?? "";
+    const unit = match?.[2]?.trim() || "mg";
+    return (
+        <div className="flex gap-1">
+            <input type="number" min={0} step={0.5} className={`${iCls} text-xs flex-1`}
+                value={num} placeholder="0"
+                onChange={(e) => onChange(`${e.target.value} ${unit}`)} />
+            <select className="rounded-xl border border-[color:var(--color-clinic-border)] px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[color:var(--color-clinic-green)]"
+                value={unit}
+                onChange={(e) => onChange(`${num} ${e.target.value}`)}>
+                {DOSE_UNITS.map((u) => <option key={u}>{u}</option>)}
+            </select>
+        </div>
+    );
+}
+
+// ─── FrequencyPicker ──────────────────────────────────────────────────────────
+
+function FrequencyPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+    const isCustom = value !== "" && !FREQ_PRESETS.includes(value);
+    return (
+        <div className="grid gap-1">
+            <select className={`${iCls} text-xs`}
+                value={isCustom ? "__custom__" : value}
+                onChange={(e) => { if (e.target.value !== "__custom__") onChange(e.target.value); }}>
+                <option value="">Seleccionar pauta…</option>
+                {FREQ_PRESETS.map((f) => <option key={f} value={f}>{f}</option>)}
+                <option value="__custom__">Personalizado…</option>
+            </select>
+            {isCustom && (
+                <input className={`${iCls} text-xs`} value={value} placeholder="Pauta personalizada"
+                    onChange={(e) => onChange(e.target.value)} />
+            )}
+        </div>
+    );
+}
+
+// ─── AppointmentModal ─────────────────────────────────────────────────────────
+
+function AppointmentModal({ appt, isNew, conditionNames, onSave, onClose }: {
+    appt: Appointment; isNew?: boolean; conditionNames: string[];
+    onSave: (a: Appointment) => void; onClose: () => void;
+}) {
+    const [draft, setDraft] = useState<Appointment>({
+        ...appt,
+        fecha: isNew ? new Date().toISOString().split("T")[0] : parseSpanishDate(appt.fecha),
+    });
+    const set = (k: keyof Appointment, v: string) => setDraft((d) => ({ ...d, [k]: v }));
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4" onClick={onClose}>
+            <div className="w-full max-w-md rounded-[24px] bg-white shadow-2xl p-6 grid gap-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between">
+                    <h3 className="text-base font-bold">{isNew ? "Nueva cita" : "Editar cita"}</h3>
+                    <button onClick={onClose} className="rounded-full p-1.5 hover:bg-slate-100"><X size={16} /></button>
+                </div>
+
+                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Fecha</label>
+                    <input type="date" className={iCls} value={draft.fecha} onChange={(e) => set("fecha", e.target.value)} /></div>
+
+                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Tipo de cita</label>
+                    <input type="text" className={iCls} value={draft.tipo} onChange={(e) => set("tipo", e.target.value)} /></div>
+
+                <div className="grid grid-cols-2 gap-3">
+                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Médico</label>
+                        <input type="text" className={iCls} value={draft.medico} onChange={(e) => set("medico", e.target.value)} /></div>
+                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Especialidad</label>
+                        <input type="text" className={iCls} value={draft.especialidad} onChange={(e) => set("especialidad", e.target.value)} /></div>
+                </div>
+
+                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Estado</label>
+                    <select className={iCls} value={draft.estado} onChange={(e) => set("estado", e.target.value as Appointment["estado"])}>
+                        <option value="completada">Completada</option>
+                        <option value="pendiente">Pendiente</option>
+                        <option value="cancelada">Cancelada</option>
+                    </select></div>
+
+                {conditionNames.length > 0 && (
+                    <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Condición relacionada</label>
+                        <select className={iCls} value={draft.condicion ?? ""} onChange={(e) => set("condicion", e.target.value)}>
+                            <option value="">— Sin vincular —</option>
+                            {conditionNames.map((n) => <option key={n} value={n}>{n}</option>)}
+                        </select></div>
+                )}
+
+                <div><label className="block text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)] mb-1">Resultado / notas</label>
+                    <textarea rows={3} className={`${iCls} resize-none`} value={draft.resultado} onChange={(e) => set("resultado", e.target.value)} /></div>
+
+                <button className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[color:var(--color-clinic-green)] py-2.5 text-sm font-semibold text-white hover:opacity-90"
+                    onClick={() => { onSave({ ...draft, fecha: formatISODate(draft.fecha) }); onClose(); }}>
+                    <Save size={15} />{isNew ? "Crear cita" : "Guardar cambios"}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+// ─── RiverFlow (read-only) ────────────────────────────────────────────────────
+
+function RiverFlow({ steps }: { steps: ProcedureStep[] }) {
+    if (!steps.length) return null;
+    return (
+        <div>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[color:var(--color-clinic-soft)]">Seguimiento asistencial</p>
+            <div className="overflow-x-auto pb-1" style={{ scrollbarWidth: "thin" }}>
+                <div className="flex items-start min-w-max">
+                    {steps.map((step, i) => (
+                        <div key={i} className="flex items-start">
+                            <div className="flex w-[72px] flex-col items-center gap-1.5">
+                                <div className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-[11px] font-bold ${
+                                    step.estado === "completado" ? "border-emerald-400 bg-emerald-400 text-white"
+                                    : step.estado === "en_curso" ? "border-amber-400 bg-amber-400 text-white animate-pulse"
+                                    : "border-slate-200 bg-white text-slate-300"
+                                }`}>
+                                    {step.estado === "completado" ? "✓" : step.estado === "en_curso" ? "●" : String(i + 1)}
+                                </div>
+                                <p className="w-16 text-center text-[10px] leading-tight text-[color:var(--color-clinic-soft)]">{step.nombre}</p>
+                                {step.fecha && <p className="text-[9px] text-[color:var(--color-clinic-soft)]/50">{step.fecha}</p>}
+                            </div>
+                            {i < steps.length - 1 && (
+                                <div className={`mt-3 h-[2px] w-5 shrink-0 ${
+                                    step.estado === "completado" ? "bg-emerald-300"
+                                    : step.estado === "en_curso" ? "bg-amber-300" : "bg-slate-100"
+                                }`} />
+                            )}
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ─── EditableRiverFlow (with drag-reorder + status toggle) ───────────────────
+
+const STEP_CYCLE: ProcedureStep["estado"][] = ["pendiente", "en_curso", "completado"];
+
+function EditableRiverFlow({ steps, onChange }: { steps: ProcedureStep[]; onChange: (s: ProcedureStep[]) => void }) {
+    const [dragIdx, setDragIdx] = useState<number | null>(null);
+    const [overIdx, setOverIdx] = useState<number | null>(null);
+
+    const cycleStatus = (i: number) => {
+        const ns = [...steps];
+        const cur = ns[i].estado;
+        const next = STEP_CYCLE[(STEP_CYCLE.indexOf(cur) + 1) % STEP_CYCLE.length];
+        ns[i] = { ...ns[i], estado: next };
+        onChange(ns);
+    };
+
+    const drop = (target: number) => {
+        if (dragIdx !== null && dragIdx !== target) {
+            const ns = [...steps];
+            const [moved] = ns.splice(dragIdx, 1);
+            ns.splice(target, 0, moved);
+            onChange(ns);
+        }
+        setDragIdx(null); setOverIdx(null);
+    };
+
+    return (
+        <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[color:var(--color-clinic-soft)]">
+                Seguimiento asistencial
+                <span className="ml-2 normal-case text-[10px] font-normal opacity-60">clic en el nodo para cambiar estado · arrastrar para reordenar</span>
+            </p>
+            <div className="overflow-x-auto pb-2" style={{ scrollbarWidth: "thin" }}>
+                <div className="flex items-start min-w-max">
+                    {steps.map((step, i) => (
+                        <div key={i} className="flex items-start"
+                            draggable
+                            onDragStart={() => setDragIdx(i)}
+                            onDragOver={(e) => { e.preventDefault(); setOverIdx(i); }}
+                            onDrop={() => drop(i)}
+                            onDragEnd={() => { setDragIdx(null); setOverIdx(null); }}>
+                            <div className={`flex w-[80px] flex-col items-center gap-1 cursor-grab transition-opacity ${dragIdx === i ? "opacity-40" : ""} ${overIdx === i && dragIdx !== i ? "scale-105" : ""}`}>
+                                <GripVertical size={12} className="text-slate-300 hover:text-slate-500" />
+                                {/* Clickable node to cycle status */}
+                                <button
+                                    type="button"
+                                    title="Clic para cambiar estado"
+                                    className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-[11px] font-bold transition-all hover:scale-110 ${
+                                        step.estado === "completado" ? "border-emerald-400 bg-emerald-400 text-white"
+                                        : step.estado === "en_curso" ? "border-amber-400 bg-amber-400 text-white"
+                                        : "border-slate-200 bg-white text-slate-300 hover:border-slate-400"
+                                    }`}
+                                    onClick={() => cycleStatus(i)}
+                                >
+                                    {step.estado === "completado" ? "✓" : step.estado === "en_curso" ? "●" : String(i + 1)}
+                                </button>
+                                <input
+                                    className="w-16 rounded border border-dashed border-slate-200 bg-transparent px-0.5 text-center text-[10px] leading-tight text-[color:var(--color-clinic-soft)] focus:outline-none focus:border-[color:var(--color-clinic-green)]"
+                                    value={step.nombre}
+                                    onChange={(e) => { const ns = [...steps]; ns[i] = { ...ns[i], nombre: e.target.value }; onChange(ns); }}
+                                />
+                                <button className="text-red-300 hover:text-red-500 transition" onClick={() => onChange(steps.filter((_, j) => j !== i))}>
+                                    <Trash2 size={10} />
+                                </button>
+                            </div>
+                            {i < steps.length - 1 && <div className="mt-[22px] h-[2px] w-4 shrink-0 bg-slate-100" />}
+                        </div>
+                    ))}
+                    {/* Add step */}
+                    <div className="flex items-start">
+                        {steps.length > 0 && <div className="mt-[22px] h-[2px] w-4 shrink-0 bg-slate-100" />}
+                        <div className="flex w-[80px] flex-col items-center gap-1">
+                            <div className="h-3" />
+                            <button className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-dashed border-slate-300 text-slate-400 transition hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)]"
+                                onClick={() => onChange([...steps, { nombre: "Nuevo paso", estado: "pendiente" }])}>
+                                <Plus size={10} />
+                            </button>
+                            <p className="text-center text-[10px] text-slate-300">Añadir</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ─── ConditionItem ────────────────────────────────────────────────────────────
+
+function ConditionItem({ cond, patientId, onSave }: {
+    cond: MedicalCondition; patientId: string;
+    onSave: (updated: MedicalCondition) => void;
+}) {
+    const [open, setOpen] = useState(cond.estado === "activo");
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState(cond);
+    const [showAddMed, setShowAddMed] = useState(false);
+    const [newMed, setNewMed] = useState({ nombre: "", dosis: "", frecuencia: "" });
+    const baseSteps = useMemo(() => generateProcedureSteps(cond, patientId), [cond.nombre, patientId]);
+    const [steps, setSteps] = useState<ProcedureStep[]>(baseSteps);
+
+    useEffect(() => { setDraft(cond); setEditing(false); setSteps(generateProcedureSteps(cond, patientId)); }, [cond.nombre]);
+
+    const borderColor = cond.estado === "activo" ? "border-l-red-400"
+        : cond.estado === "controlado" ? "border-l-amber-400" : "border-l-emerald-400";
+
+    const handleSave = () => { onSave(draft); setEditing(false); };
+    const cur = editing ? draft : cond;
+
+    return (
+        <div className={`border-l-2 pl-5 py-1 ${borderColor}`}>
+            {/* Header */}
+            <div className="flex w-full items-start justify-between gap-3">
+                <button type="button" className="flex flex-1 flex-wrap items-center gap-2 text-left" onClick={() => setOpen((v) => !v)}>
+                    {editing
+                        ? <input className="rounded-lg border border-[color:var(--color-clinic-border)] px-2 py-0.5 text-sm font-semibold focus:outline-none" value={draft.nombre} onClick={(e) => e.stopPropagation()} onChange={(e) => setDraft((d) => ({ ...d, nombre: e.target.value }))} />
+                        : <span className="font-semibold text-[color:var(--color-clinic-ink)]">{cond.nombre}</span>
+                    }
+                    <span className="text-xs text-[color:var(--color-clinic-soft)]">{cond.cie10}</span>
+                    {editing
+                        ? <select className="rounded-lg border border-[color:var(--color-clinic-border)] px-2 py-0.5 text-xs focus:outline-none" value={draft.estado} onClick={(e) => e.stopPropagation()} onChange={(e) => setDraft((d) => ({ ...d, estado: e.target.value as MedicalCondition["estado"] }))}>
+                            <option value="activo">activo</option><option value="controlado">controlado</option><option value="resuelto">resuelto</option>
+                          </select>
+                        : <StateBadge estado={cond.estado} />
+                    }
+                </button>
+                <div className="flex shrink-0 items-center gap-2 text-xs text-[color:var(--color-clinic-soft)]">
+                    {editing
+                        ? <input type="month" className="rounded-lg border border-[color:var(--color-clinic-border)] px-2 py-0.5 text-xs focus:outline-none" value={desdeToMonth(draft.desde)} onChange={(e) => setDraft((d) => ({ ...d, desde: monthToDesde(e.target.value) }))} />
+                        : <span>desde {cond.desde}</span>
+                    }
+                    {editing
+                        ? <button className="flex items-center gap-1 rounded-full bg-[color:var(--color-clinic-green)] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90" onClick={handleSave}><Save size={11} />Guardar</button>
+                        : <button
+                            className="flex items-center gap-1 rounded-full border border-[color:var(--color-clinic-border)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--color-clinic-soft)] transition hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)] hover:bg-[rgba(22,53,47,0.05)]"
+                            onClick={() => { setOpen(true); setEditing(true); }}>
+                            <Pencil size={11} />Editar
+                          </button>
+                    }
+                    <span className="cursor-pointer" onClick={() => setOpen((v) => !v)}>
+                        {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </span>
+                </div>
+            </div>
+
+            {/* Expanded */}
+            {open && (
+                <div className="mt-3 grid gap-4">
+                    {/* Descripción */}
+                    <div>
+                        {editing && <p className="mb-1 text-[11px] uppercase tracking-wide font-semibold text-[color:var(--color-clinic-soft)]">Descripción</p>}
+                        {editing
+                            ? <textarea rows={3} className={`${iCls} resize-none`} value={draft.descripcion} onChange={(e) => setDraft((d) => ({ ...d, descripcion: e.target.value }))} />
+                            : <p className="text-sm leading-6 text-[color:var(--color-clinic-soft)]">{cond.descripcion}</p>
+                        }
+                    </div>
+
+                    {/* Medicación */}
+                    <div>
+                        <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[color:var(--color-clinic-soft)]">
+                            <Pill size={12} />Medicación prescrita
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            {cur.medicacion.map((med, mi) => (
+                                <div key={mi} className="relative rounded-xl bg-[rgba(22,53,47,0.05)] px-3 py-2.5">
+                                    {editing ? (
+                                        <div className="grid gap-1.5">
+                                            <div className="flex gap-1 items-start">
+                                                <div className="flex-1"><MedSearch value={med.nombre} onChange={(v) => { const m = [...draft.medicacion]; m[mi] = { ...m[mi], nombre: v }; setDraft((d) => ({ ...d, medicacion: m })); }} /></div>
+                                                <button className="mt-1 text-red-400 hover:text-red-600" onClick={() => setDraft((d) => ({ ...d, medicacion: d.medicacion.filter((_, j) => j !== mi) }))}><Trash2 size={13} /></button>
+                                            </div>
+                                            <DoseInput value={med.dosis} onChange={(v) => { const m = [...draft.medicacion]; m[mi] = { ...m[mi], dosis: v }; setDraft((d) => ({ ...d, medicacion: m })); }} />
+                                            <FrequencyPicker value={med.frecuencia} onChange={(v) => { const m = [...draft.medicacion]; m[mi] = { ...m[mi], frecuencia: v }; setDraft((d) => ({ ...d, medicacion: m })); }} />
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <p className="font-semibold text-sm">{med.nombre} <span className="font-normal text-[color:var(--color-clinic-soft)]">{med.dosis}</span></p>
+                                            <p className="mt-0.5 text-xs text-[color:var(--color-clinic-soft)]">{med.frecuencia}</p>
+                                        </>
+                                    )}
+                                </div>
+                            ))}
+                            {editing && (
+                                showAddMed ? (
+                                    <div className="rounded-xl border border-dashed border-[color:var(--color-clinic-border)] px-3 py-2.5 grid gap-1.5">
+                                        <MedSearch value={newMed.nombre} onChange={(v) => setNewMed((m) => ({ ...m, nombre: v }))} />
+                                        <DoseInput value={newMed.dosis} onChange={(v) => setNewMed((m) => ({ ...m, dosis: v }))} />
+                                        <FrequencyPicker value={newMed.frecuencia} onChange={(v) => setNewMed((m) => ({ ...m, frecuencia: v }))} />
+                                        <div className="flex gap-2 mt-1">
+                                            <button className="flex-1 rounded-xl bg-[color:var(--color-clinic-green)] py-1.5 text-xs font-semibold text-white"
+                                                onClick={() => { if (newMed.nombre.trim()) { setDraft((d) => ({ ...d, medicacion: [...d.medicacion, newMed] })); setNewMed({ nombre: "", dosis: "", frecuencia: "" }); setShowAddMed(false); } }}>
+                                                <Plus size={11} className="inline mr-0.5" />Añadir
+                                            </button>
+                                            <button className="rounded-xl px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100" onClick={() => setShowAddMed(false)}>Cancelar</button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <button className="flex items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-[color:var(--color-clinic-border)] py-3 text-xs text-[color:var(--color-clinic-soft)] hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)]"
+                                        onClick={() => setShowAddMed(true)}>
+                                        <Plus size={13} />Añadir medicación
+                                    </button>
+                                )
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Observaciones */}
+                    <div>
+                        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[color:var(--color-clinic-soft)]">Observaciones clínicas</p>
+                        {editing
+                            ? <textarea rows={3} className={`${iCls} resize-none`} value={draft.observaciones} onChange={(e) => setDraft((d) => ({ ...d, observaciones: e.target.value }))} />
+                            : <p className="text-sm leading-6 text-[color:var(--color-clinic-ink)]">{cond.observaciones}</p>
+                        }
+                    </div>
+
+                    {/* Footer */}
+                    {editing ? (
+                        <div className="grid sm:grid-cols-2 gap-3">
+                            <div><p className="mb-1 text-[11px] uppercase tracking-wide font-semibold text-[color:var(--color-clinic-soft)]">Responsable</p>
+                                <input className={iCls} value={draft.especialista} onChange={(e) => setDraft((d) => ({ ...d, especialista: e.target.value }))} /></div>
+                            <div><p className="mb-1 text-[11px] uppercase tracking-wide font-semibold text-[color:var(--color-clinic-soft)]">Próxima revisión</p>
+                                <input className={iCls} value={draft.proxima_revision} onChange={(e) => setDraft((d) => ({ ...d, proxima_revision: e.target.value }))} /></div>
+                        </div>
+                    ) : (
+                        <div className="flex flex-wrap gap-6 text-xs text-[color:var(--color-clinic-soft)]">
+                            <span><span className="font-semibold uppercase tracking-wide">Responsable</span>&nbsp;{cond.especialista}</span>
+                            <span><span className="font-semibold uppercase tracking-wide">Próxima revisión</span>&nbsp;{cond.proxima_revision}</span>
+                        </div>
+                    )}
+
+                    {/* River Flow */}
+                    <div className="border-t border-[color:var(--color-clinic-border)] pt-3">
+                        {editing ? <EditableRiverFlow steps={steps} onChange={setSteps} /> : <RiverFlow steps={steps} />}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ─── AppointmentCard ──────────────────────────────────────────────────────────
+
+function AppointmentCard({ appt, onEdit }: { appt: Appointment; onEdit: () => void }) {
+    const stateStyle = {
+        completada: "bg-emerald-100 text-emerald-700",
+        pendiente: "bg-amber-100 text-amber-700",
+        cancelada: "bg-red-100 text-red-700",
+    };
+    return (
+        <div className="group rounded-[18px] border border-[color:var(--color-clinic-border)] bg-white px-4 py-4">
+            <div className="flex items-center justify-between gap-2">
+                <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${stateStyle[appt.estado]}`}>{appt.estado}</span>
+                <div className="flex items-center gap-2">
+                    <span className="text-xs text-[color:var(--color-clinic-soft)]">{appt.fecha}</span>
+                    {/* Edit button: siempre visible, sutil */}
+                    <button className="flex items-center gap-1 rounded-full border border-[color:var(--color-clinic-border)] px-2 py-0.5 text-[11px] text-[color:var(--color-clinic-soft)] transition hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)]"
+                        onClick={onEdit}>
+                        <Pencil size={10} />Editar
+                    </button>
+                </div>
+            </div>
+            <p className="mt-2 font-semibold text-sm leading-snug line-clamp-2">{appt.tipo}</p>
+            {appt.condicion && (
+                <span className="mt-1 inline-flex rounded-full bg-[color:var(--color-clinic-green-soft)] px-2 py-0.5 text-[10px] font-medium text-[color:var(--color-clinic-green)]">{appt.condicion}</span>
+            )}
+            <p className="mt-1 text-xs text-[color:var(--color-clinic-soft)] truncate">{appt.especialidad}</p>
+            <p className="mt-0.5 text-xs text-[color:var(--color-clinic-soft)] truncate">{appt.medico}</p>
+            <p className="mt-2.5 rounded-lg bg-[rgba(22,53,47,0.05)] px-2.5 py-2 text-xs leading-snug text-[color:var(--color-clinic-soft)] line-clamp-3">{appt.resultado}</p>
+        </div>
+    );
+}
+
+// ─── PatientProfile ───────────────────────────────────────────────────────────
+
+export function PatientProfile({ patient, allPatients, onOpenPatient }: Props) {
+    const [showMoreData, setShowMoreData] = useState<boolean | "all">(false);
+    const [showSimilar, setShowSimilar] = useState(false);
+    const [editedHistory, setEditedHistory] = useState<MedicalCondition[]>(() => generateMedicalHistory(patient));
+    const [editedAppts, setEditedAppts] = useState<Appointment[]>(() => generateAppointments(patient));
+    const [editingApptIdx, setEditingApptIdx] = useState<number | null>(null);
+
+    useEffect(() => {
+        setEditedHistory(generateMedicalHistory(patient));
+        setEditedAppts(generateAppointments(patient));
+        setShowMoreData(false); setShowSimilar(false); setEditingApptIdx(null);
+    }, [patient.paciente_id]);
+
+    const name = useMemo(() => patientName(patient.paciente_id, patient.sexo), [patient]);
+    const initials = useMemo(() => patientInitials(name), [name]);
+    const tsi = useMemo(() => generateTSI(patient.paciente_id), [patient]);
+    const intrinsic = useMemo(() => generateIntrinsicData(patient), [patient]);
+    const similar = useMemo(() => {
+        const ids = patient.pacientes_similares_top5.split("|").filter(Boolean);
+        return allPatients.filter((p) => ids.includes(p.paciente_id)).slice(0, 4);
+    }, [patient, allPatients]);
+
+    const activeConditions = editedHistory.filter((c) => c.estado === "activo");
+    const conditionNames = editedHistory.map((c) => c.nombre);
+    const isFemale = patient.sexo.toUpperCase().includes("MUJ");
+    const avatarBg = isFemale ? "bg-[#c0d8f0]" : "bg-[color:var(--color-clinic-green-soft)]";
+    const avatarText = isFemale ? "text-[#3a5a7c]" : "text-[color:var(--color-clinic-green)]";
+
+    const seed = parseInt(patient.paciente_id, 10) || 1;
+    const birthDate = `${String(1 + (seed % 28)).padStart(2, "0")}/${String(1 + (seed % 12)).padStart(2, "0")}/${2026 - patient.edad}`;
+
+    const { grupoSanguineo, alergias, peso, talla, imc, tabaco, alcohol, actividadFisica, estadoCognitivo, dependencia, antecedentsFamiliares, nMedicamentosActivos } = intrinsic;
+
+    // 6 datos primarios más importantes (siempre visibles)
+    const primaryData = [
+        { label: "Fecha de nacimiento", value: `${birthDate} · ${patient.edad} años` },
+        { label: "Sexo", value: humanize(patient.sexo) },
+        { label: "Grupo sanguíneo", value: grupoSanguineo, bold: true },
+        { label: "Peso · Talla · IMC", value: `${peso} kg · ${talla} cm · ${imc}` },
+        { label: "Tabaco", value: tabaco },
+        { label: "Medicamentos activos", value: `${nMedicamentosActivos} fármacos` },
+    ];
+    // Datos ampliados (tras "ver más")
+    const moreData = [
+        { label: "Estado cognitivo", value: estadoCognitivo },
+        { label: "Dependencia funcional", value: dependencia },
+        { label: "Actividad física", value: actividadFisica },
+        { label: "Consumo de alcohol", value: alcohol },
+        { label: "Territorio", value: patient.territorio },
+        { label: "Tipo de zona", value: humanize(patient.ruralidad) },
+    ];
+    // Datos sociosanitarios (segunda expansión)
+    const extraData = [
+        { label: "Nivel educativo", value: humanize(patient.nivel_educativo) },
+        { label: "Centro de referencia", value: humanize(patient.centro) },
+        { label: "Cuidador disponible", value: patient.cuidador_disponible.toUpperCase() === "SI" ? "Sí" : "No" },
+        { label: "Transporte propio", value: patient.transporte_propio.toUpperCase() === "SI" ? "Sí" : "No" },
+        { label: "Barrera idiomática", value: patient.barrera_idiomatica.toUpperCase() === "SI" ? "Sí" : "No" },
+        { label: "Distancia al hospital", value: `${fmtNumber(patient.distancia_hospital_km)} km` },
+        { label: "Tiempo desplazamiento", value: `${fmtNumber(patient.tiempo_desplazamiento_min)} min` },
+        { label: "Vulnerabilidad social", value: `${fmtNumber(patient.vulnerabilidad_social)} (${humanize(patient.banda_vulnerabilidad)})` },
+        { label: "Nº barreras de acceso", value: String(patient.n_barreras_acceso) },
+    ];
+
+    const newApptTemplate: Appointment = { fecha: "", tipo: "", medico: "", especialidad: "", resultado: "", estado: "pendiente" };
+
+    return (
+        <>
+            {editingApptIdx !== null && (
+                <AppointmentModal
+                    appt={editingApptIdx === -1 ? newApptTemplate : editedAppts[editingApptIdx]}
+                    isNew={editingApptIdx === -1}
+                    conditionNames={conditionNames}
+                    onSave={(updated) => {
+                        if (editingApptIdx === -1) setEditedAppts((a) => [updated, ...a]);
+                        else setEditedAppts((a) => a.map((x, i) => i === editingApptIdx ? updated : x));
+                    }}
+                    onClose={() => setEditingApptIdx(null)}
+                />
+            )}
+
+            <div className="grid gap-10">
+                <div className="grid gap-10 min-w-0">
+
+                    {/* ── HERO ──────────────────────────────────────────────── */}
+                    <section className="flex flex-wrap items-start gap-5">
+                        <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-xl font-bold ${avatarBg} ${avatarText}`}>{initials}</div>
+                        <div className="min-w-0 flex-1">
+                            <h1 className="text-3xl font-bold tracking-tight text-[color:var(--color-clinic-ink)] md:text-4xl">{name}</h1>
+                            <p className="mt-1.5 text-base font-medium text-[color:var(--color-clinic-soft)]">{editedHistory.map((c) => c.nombre).join(" · ")}</p>
+                            <p className="mt-1 font-mono text-xs text-[color:var(--color-clinic-soft)]/60">TSI {tsi}</p>
+                            {activeConditions.length > 0 && (
+                                <div className="mt-2.5 flex flex-wrap gap-2">
+                                    {activeConditions.map((c) => (
+                                        <span key={c.nombre} className="inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-1 text-xs font-medium text-red-700 ring-1 ring-red-200">
+                                            <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />{c.nombre}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                        {/* Right: similares + prioridad + ietp */}
+                        <div className="flex items-center gap-4 shrink-0">
+                            {similar.length > 0 && (
+                                <>
+                                    <button className="flex flex-col items-center gap-0.5 text-center transition hover:opacity-80" onClick={() => setShowSimilar((v) => !v)}>
+                                        <span className="text-2xl font-bold text-[color:var(--color-clinic-green)]">{similar.length}</span>
+                                        <div className="flex items-center gap-1">
+                                            <Users size={11} className="text-[color:var(--color-clinic-soft)]" />
+                                            <span className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">Similares</span>
+                                            <ChevronDown size={11} className={`text-[color:var(--color-clinic-soft)] transition-transform duration-200 ${showSimilar ? "rotate-180" : ""}`} />
+                                        </div>
+                                    </button>
+                                    <div className="h-10 w-px bg-[color:var(--color-clinic-border)]" />
+                                </>
+                            )}
+                            <div className="text-center">
+                                <p className="text-2xl font-bold text-[color:var(--color-clinic-green)]">#{patient.rank_ietp}</p>
+                                <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">Prioridad</p>
+                            </div>
+                            <div className="text-center">
+                                <p className="text-2xl font-bold">{fmtNumber(patient.ietp)}</p>
+                                <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">IET-P</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Similares expandible */}
+                    {showSimilar && similar.length > 0 && (
+                        <section className="-mt-4">
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                {similar.map((p) => (
+                                    <button key={p.paciente_id} type="button"
+                                        className="grid gap-1 rounded-[18px] border border-[color:var(--color-clinic-border)] bg-white px-4 py-4 text-left transition hover:-translate-y-0.5 hover:border-[color:var(--color-clinic-green)] shadow-[var(--shadow-clinic)]"
+                                        onClick={() => onOpenPatient(p.paciente_id)}>
+                                        <strong className="text-sm">{patientName(p.paciente_id, p.sexo)}</strong>
+                                        <span className="text-xs text-[color:var(--color-clinic-soft)]">{humanize(p.cluster_label_descriptivo)}</span>
+                                        <div className="mt-1 flex gap-3 text-xs text-[color:var(--color-clinic-soft)]">
+                                            <span>IET-P {fmtNumber(p.ietp)}</span><span>#{p.rank_ietp}</span><span>{p.edad} a.</span>
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+                    )}
+
+                    {patient.cambio_ruta_por_equidad && (
+                        <div className="-mt-4"><span className="rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 text-sm text-amber-800">Ruta ajustada por corrector de equidad</span></div>
+                    )}
+
+                    {/* ── DATOS DEL PACIENTE ────────────────────────────────── */}
+                    <section className="pt-2">
+                        <h2 className="text-lg font-bold tracking-tight text-[color:var(--color-clinic-ink)]">Datos del paciente</h2>
+
+                        {/* Alergias — siempre visibles como alertas */}
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                            {alergias.map((a) => (
+                                <span key={a} className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${a === "Ninguna conocida" ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-red-50 text-red-700 ring-1 ring-red-200"}`}>
+                                    {a === "Ninguna conocida" ? "✓ Sin alergias" : `⚠ ${a}`}
+                                </span>
+                            ))}
+                        </div>
+
+                        {/* 6 datos primarios */}
+                        <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-4 md:grid-cols-3">
+                            {primaryData.map((item) => (
+                                <div key={item.label}>
+                                    <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">{item.label}</p>
+                                    <p className={`mt-0.5 text-[color:var(--color-clinic-ink)] ${(item as { bold?: boolean }).bold ? "text-lg font-bold" : "font-semibold"}`}>{item.value}</p>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Nivel 2: datos clínicos ampliados */}
+                        {showMoreData && (
+                            <>
+                                <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-4 md:grid-cols-3">
+                                    {moreData.map((item) => (
+                                        <div key={item.label}>
+                                            <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">{item.label}</p>
+                                            <p className="mt-0.5 font-semibold text-[color:var(--color-clinic-ink)]">{item.value}</p>
+                                        </div>
+                                    ))}
+                                    {/* Antecedentes familiares — tags */}
+                                    <div className="col-span-2 md:col-span-3">
+                                        <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">Antecedentes familiares</p>
+                                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                            {antecedentsFamiliares.map((a) => (
+                                                <span key={a} className="rounded-full bg-[color:var(--color-clinic-green-soft)] px-2.5 py-0.5 text-xs font-medium text-[color:var(--color-clinic-green)]">{a}</span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+
+                        {/* Nivel 3: datos sociosanitarios */}
+                        {showMoreData === "all" && (
+                            <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-4 md:grid-cols-3">
+                                {extraData.map((item) => (
+                                    <div key={item.label}>
+                                        <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">{item.label}</p>
+                                        <p className="mt-0.5 font-semibold text-[color:var(--color-clinic-ink)]">{item.value}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {/* Expandir / Contraer */}
+                        <div className="mt-5 flex flex-wrap gap-3">
+                            <button type="button"
+                                className="inline-flex items-center gap-1.5 text-sm text-[color:var(--color-clinic-green)] underline underline-offset-4 decoration-[color:var(--color-clinic-green)]/40 hover:decoration-[color:var(--color-clinic-green)]"
+                                onClick={() => setShowMoreData((v) => v === false ? true : false)}>
+                                {showMoreData !== false ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                {showMoreData !== false ? "Ocultar datos clínicos" : "Ver más datos clínicos"}
+                            </button>
+                            {showMoreData !== false && (
+                                <button type="button"
+                                    className="inline-flex items-center gap-1.5 text-sm text-[color:var(--color-clinic-soft)] underline underline-offset-4 decoration-[color:var(--color-clinic-soft)]/30 hover:text-[color:var(--color-clinic-green)] hover:decoration-[color:var(--color-clinic-green)]"
+                                    onClick={() => setShowMoreData((v) => v === "all" ? true : "all")}>
+                                    {showMoreData === "all" ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                    {showMoreData === "all" ? "Ocultar datos sociosanitarios" : "Ver datos sociosanitarios"}
+                                </button>
+                            )}
+                        </div>
+                    </section>
+
+                    {/* ── ÚLTIMAS CITAS ─────────────────────────────────────── */}
+                    <section className="border-t border-[color:var(--color-clinic-border)] pt-8">
+                        <div className="flex items-center justify-between gap-2 mb-4">
+                            <div className="flex items-center gap-2">
+                                <Stethoscope size={18} className="text-[color:var(--color-clinic-green)]" />
+                                <h2 className="text-lg font-bold tracking-tight text-[color:var(--color-clinic-ink)]">Citas</h2>
+                            </div>
+                            <button className="flex items-center gap-1.5 rounded-2xl border border-[color:var(--color-clinic-border)] bg-white px-3 py-1.5 text-xs font-medium text-[color:var(--color-clinic-soft)] transition hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)]"
+                                onClick={() => setEditingApptIdx(-1)}>
+                                <Plus size={13} />Nueva cita
+                            </button>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            {editedAppts.map((appt, i) => (
+                                <AppointmentCard key={i} appt={appt} onEdit={() => setEditingApptIdx(i)} />
+                            ))}
+                        </div>
+                    </section>
+
+                    {/* ── HISTORIAL MÉDICO ──────────────────────────────────── */}
+                    <section className="border-t border-[color:var(--color-clinic-border)] pt-8">
+                        <h2 className="mb-5 text-lg font-bold tracking-tight text-[color:var(--color-clinic-ink)]">Historial médico</h2>
+                        <div className="grid gap-5">
+                            {editedHistory.map((cond, i) => (
+                                <ConditionItem key={cond.nombre} cond={cond} patientId={patient.paciente_id}
+                                    onSave={(updated) => setEditedHistory((h) => h.map((x, j) => j === i ? updated : x))} />
+                            ))}
+                        </div>
+                    </section>
+
+                    {/* ── FOOTER ────────────────────────────────────────────── */}
+                    <footer className="border-t border-[color:var(--color-clinic-border)] pt-8 pb-2">
+                        <div className="flex flex-wrap items-start justify-between gap-6">
+                            <div>
+                                <p className="text-sm font-semibold text-[color:var(--color-clinic-soft)]/70">Sistema de Evaluación Integrada de Trayectorias del Paciente</p>
+                                <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-[color:var(--color-clinic-soft)]/50">
+                                    Herramienta de apoyo a la decisión clínica. Los datos del índice IET-P son orientativos y no sustituyen el juicio clínico ni la decisión médica individualizada. Uso exclusivo del personal sanitario autorizado.
+                                </p>
+                            </div>
+                            <div className="text-right text-xs text-[color:var(--color-clinic-soft)]/40">
+                                <p className="font-semibold">Equidad 4.0</p>
+                                <p>Hospital Universitario La Paz · Madrid</p>
+                                <p className="mt-1">v2.1 · 2026</p>
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            </div>
+        </>
+    );
+}

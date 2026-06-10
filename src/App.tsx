@@ -1,8 +1,11 @@
-import { BarChart2, ChevronDown, FileText, Filter, Home, LogOut, Menu, Scale, Search, Shield, UserRound, X } from "lucide-react";
+import { BarChart2, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Filter, LogOut, Scale, Search, UserRound, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { PatientProfile } from "./components/PatientProfile";
 import { PatientRecord } from "./components/PatientRecord";
 import { fetchClusters, fetchCorrelations, fetchPatients } from "./lib/api";
 import { fmtNumber, humanize } from "./lib/format";
+import { patientFirstCondition } from "./lib/mockData";
+import { patientName } from "./lib/names";
 import { Clusters } from "./pages/Clusters";
 import { Correlations } from "./pages/Correlations";
 import { DataPage } from "./pages/Data";
@@ -10,7 +13,7 @@ import { Equity } from "./pages/Equity";
 import { Overview } from "./pages/Overview";
 import type { ClusterSummary, CorrelationPair, Patient } from "./types";
 
-type View = "home" | "records" | "analytics" | "terms";
+type View = "home" | "records" | "analytics" | "terms" | "patient";
 
 type RecordSlot = {
     id: string;
@@ -184,7 +187,7 @@ function HomeDashboard({
                                 onClick={() => onOpenPatient(patient.paciente_id)}
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <strong className="text-lg">Paciente {patient.paciente_id}</strong>
+                                    <strong className="text-lg">{patientName(patient.paciente_id, patient.sexo)}</strong>
                                     <span className="rounded-full bg-[color:var(--color-clinic-green-soft)] px-3 py-1 text-xs">Prioridad #{patient.rank_ietp}</span>
                                 </div>
                                 <p className="text-sm text-[color:var(--color-clinic-soft)]">{humanize(patient.accion_descriptiva)}</p>
@@ -295,6 +298,11 @@ export default function App() {
     const [draggedPatientId, setDraggedPatientId] = useState<string | null>(null);
     const [areFiltersOpen, setAreFiltersOpen] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
+    const [comparePatientId, setComparePatientId] = useState<string | null>(null);
+    const [comparePatientId2, setComparePatientId2] = useState<string | null>(null);
+    const [isDropTarget, setIsDropTarget] = useState(false);
+    const [isNavExpanded, setIsNavExpanded] = useState(false);
 
     useEffect(() => {
         Promise.all([fetchPatients(), fetchClusters(), fetchCorrelations()])
@@ -357,6 +365,13 @@ export default function App() {
     }
 
     function openPatient(patientId: string) {
+        setSelectedPatientId(patientId);
+        setComparePatientId(null);
+        setComparePatientId2(null);
+        setCurrentView("patient");
+    }
+
+    function openPatientInSlot(patientId: string) {
         setRecordSlots((current) => {
             if (current.length === 0) return [createSlot(patientId)];
             return current.map((slot, index) => (index === 0 ? { ...slot, patientId } : slot));
@@ -374,18 +389,19 @@ export default function App() {
         setRecordSlots((current) => (current.length > 1 ? current.filter((slot) => slot.id !== slotId) : current));
     }
 
-    const NAV_ITEMS = [
-        { id: "home" as View, label: "Inicio", icon: Home },
-        { id: "records" as View, label: "Expedientes", icon: FileText },
-        { id: "analytics" as View, label: "Analitica", icon: BarChart2 },
-        { id: "terms" as View, label: "Terminos", icon: Shield }
-    ];
+
+    const selectedPatient = patients.find((p) => p.paciente_id === selectedPatientId) ?? null;
 
     const VIEW_TITLES: Record<View, { eyebrow: string; heading: string; description: string }> = {
-        home: { eyebrow: "Inicio", heading: "Centro medico", description: "Vista inicial con informacion relevante de la sesion clinica." },
-        records: { eyebrow: "Expedientes", heading: "Comparador de expedientes", description: "Arrastra pacientes desde el lateral y sueltalos en cualquier ventana para comparar perfiles." },
-        analytics: { eyebrow: "Analitica", heading: "Analitica clinica", description: "Acceso a la analitica original integrada en el nuevo entorno." },
-        terms: { eyebrow: "Legal", heading: "Terminos y condiciones", description: "Consulta las condiciones de uso, limites clinicos y requisitos de validacion del sistema." }
+        home: { eyebrow: "Inicio", heading: "Centro médico", description: "Vista inicial con información relevante de la sesión clínica." },
+        records: { eyebrow: "Expedientes", heading: "Comparador de expedientes", description: "Arrastra pacientes desde el lateral y suéltalos en cualquier ventana para comparar perfiles." },
+        analytics: { eyebrow: "Analítica", heading: "Analítica clínica", description: "Acceso a la analítica integrada en el entorno clínico." },
+        terms: { eyebrow: "Legal", heading: "Términos y condiciones", description: "Consulta las condiciones de uso, límites clínicos y requisitos de validación del sistema." },
+        patient: {
+            eyebrow: "Ficha del paciente",
+            heading: selectedPatient ? patientName(selectedPatient.paciente_id, selectedPatient.sexo) : "Paciente",
+            description: selectedPatient ? `Expediente #${selectedPatient.paciente_id} · ${humanize(selectedPatient.ruta_recomendada)}` : ""
+        }
     };
 
     const currentMeta = VIEW_TITLES[currentView];
@@ -405,7 +421,7 @@ export default function App() {
                         aria-label="Abrir menu"
                         onClick={() => setIsMobileMenuOpen((v) => !v)}
                     >
-                        {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+                        {isMobileMenuOpen ? <X size={20} /> : <ChevronRight size={20} />}
                     </button>
                 </div>
             </div>
@@ -424,52 +440,89 @@ export default function App() {
                     fixed inset-y-0 left-0 z-40 w-[300px] bg-[color:var(--color-clinic-green)] text-stone-100 transition-transform duration-300
                     ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"}
                     lg:static lg:w-auto lg:translate-x-0 lg:top-0 lg:h-screen lg:sticky
-                    ${isSidebarOpen ? "lg:flex lg:flex-col lg:gap-4 lg:p-7" : "lg:hidden"}
-                    flex flex-col gap-4 p-5 overflow-y-auto
+                    ${isSidebarOpen ? "lg:flex lg:flex-col lg:gap-5 lg:px-6 lg:py-6" : "lg:hidden"}
+                    flex flex-col gap-5 px-5 py-6 overflow-y-auto
                 `}>
-                    {/* Logo block */}
-                    <div className="rounded-[22px] border border-white/10 bg-white/6 px-4 py-4 flex items-center gap-3">
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10">
-                            <img src="/hospital-logo.svg" alt="Logo de hospital" className="h-10 w-10 object-contain brightness-0 invert" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <p className="text-[10px] uppercase tracking-[0.18em] text-stone-300/70">Unidad clinica</p>
-                            <p className="mt-0.5 text-base font-semibold leading-tight tracking-tight text-white">Expedientes y analitica</p>
-                        </div>
+                    {/* Logo + close — sin tarjeta, elementos sueltos */}
+                    <div className="flex items-center justify-between gap-3">
+                        <img
+                            src="/hospital-logo.svg"
+                            alt="Logo hospitalario"
+                            className="h-10 w-auto object-contain brightness-0 invert"
+                        />
                         <button
-                            className="hidden lg:flex rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20"
+                            className="hidden lg:flex shrink-0 rounded-xl p-1.5 text-white/60 transition hover:text-white hover:bg-white/10"
                             type="button"
-                            aria-label="Ocultar menu"
+                            aria-label="Ocultar menú lateral"
                             onClick={() => setIsSidebarOpen(false)}
                         >
-                            <X size={16} />
+                            <ChevronsLeft size={18} />
                         </button>
                     </div>
 
-                    {/* Navigation buttons */}
+                    {/* Navigation — Inicio unificado con desplegable integrado */}
                     <nav className="grid gap-1">
-                        <p className="px-1 text-[10px] uppercase tracking-[0.14em] text-stone-300/60">Navegacion</p>
-                        {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+                        {/* Botón unificado: zona izquierda = ir a Inicio, zona derecha = desplegar secciones */}
+                        <div className={`flex items-stretch overflow-hidden rounded-2xl transition-all ${
+                            currentView !== "analytics"
+                                ? "bg-white shadow-md"
+                                : "bg-white/10"
+                        }`}>
+                            {/* Zona izquierda: navegar a Inicio */}
                             <button
-                                key={id}
                                 type="button"
-                                className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-all ${
-                                    currentView === id
-                                        ? "bg-white text-[color:var(--color-clinic-green)] shadow-md"
-                                        : "text-stone-200 hover:bg-white/12"
+                                className={`flex flex-1 items-center gap-2.5 px-4 py-2.5 text-sm font-medium transition-colors ${
+                                    currentView !== "analytics"
+                                        ? "text-[color:var(--color-clinic-green)]"
+                                        : "text-stone-200 hover:bg-white/10"
                                 }`}
-                                onClick={() => { setCurrentView(id); setIsMobileMenuOpen(false); }}
+                                onClick={() => { setCurrentView("home"); setIsMobileMenuOpen(false); setIsNavExpanded(false); }}
                             >
-                                <Icon size={17} className={currentView === id ? "text-[color:var(--color-clinic-green)]" : "text-stone-300/80"} />
-                                {label}
+                                Inicio
                             </button>
-                        ))}
+                            {/* Separador visual */}
+                            <div className={`my-1.5 w-px ${currentView !== "analytics" ? "bg-[color:var(--color-clinic-border)]" : "bg-white/20"}`} />
+                            {/* Zona derecha: desplegar secciones */}
+                            <button
+                                type="button"
+                                aria-label="Más secciones"
+                                className={`flex items-center justify-center px-3 transition-colors ${
+                                    currentView !== "analytics"
+                                        ? "text-[color:var(--color-clinic-green)] hover:bg-[color:var(--color-clinic-green-soft)]"
+                                        : "text-stone-300 hover:bg-white/10"
+                                }`}
+                                onClick={() => setIsNavExpanded((v) => !v)}
+                            >
+                                <ChevronDown
+                                    size={14}
+                                    className={`transition-transform duration-200 ${isNavExpanded ? "rotate-180" : ""}`}
+                                />
+                            </button>
+                        </div>
+
+                        {/* Sub-ítems desplegables */}
+                        {isNavExpanded && (
+                            <button
+                                type="button"
+                                className={`ml-4 flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium transition-all ${
+                                    currentView === "analytics"
+                                        ? "bg-white text-[color:var(--color-clinic-green)] shadow-md"
+                                        : "text-stone-300 hover:bg-white/10 hover:text-white"
+                                }`}
+                                onClick={() => { setCurrentView("analytics"); setIsMobileMenuOpen(false); }}
+                            >
+                                <BarChart2 size={15} className={currentView === "analytics" ? "text-[color:var(--color-clinic-green)]" : "text-stone-400"} />
+                                Analítica
+                            </button>
+                        )}
                     </nav>
 
                     {/* Patient list */}
-                    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
-                        <p className="px-1 text-[10px] uppercase tracking-[0.14em] text-stone-300/60">Pacientes ({filteredPatients.length})</p>
-                        {filteredPatients.map((patient, index) => (
+                    <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+                        <p className="px-1 pb-1 text-[10px] uppercase tracking-[0.14em] text-stone-300/60">
+                            Pacientes ({filteredPatients.length})
+                        </p>
+                        {filteredPatients.map((patient) => (
                             <article
                                 key={patient.paciente_id}
                                 draggable
@@ -481,20 +534,23 @@ export default function App() {
                                     type="button"
                                     onClick={() => { openPatient(patient.paciente_id); setIsMobileMenuOpen(false); }}
                                 >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <strong className="text-sm font-semibold">Paciente {patient.paciente_id}</strong>
-                                        <span className="text-xs text-stone-300/60">#{index + 1}</span>
+                                    {/* Nombre + IET-P */}
+                                    <div className="flex items-start justify-between gap-2">
+                                        <strong className="text-sm font-semibold leading-tight">
+                                            {patientName(patient.paciente_id, patient.sexo)}
+                                        </strong>
+                                        <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+                                            {fmtNumber(patient.ietp)}
+                                        </span>
                                     </div>
-                                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-stone-200/70">
-                                        <span>IET-P {fmtNumber(patient.ietp)}</span>
-                                        <span>·</span>
-                                        <span>{patient.sexo}</span>
-                                        <span>·</span>
-                                        <span>{patient.edad} a</span>
-                                    </div>
-                                    <div className="mt-2 flex flex-wrap gap-1.5">
-                                        <span className="inline-flex rounded-full bg-[rgba(216,231,222,0.22)] px-2 py-0.5 text-[11px]">{humanize(patient.prioridad_relativa_mvp)}</span>
-                                    </div>
+                                    {/* Condición principal */}
+                                    <p className="mt-1 text-xs text-stone-200/80 leading-snug">
+                                        {patientFirstCondition(patient.paciente_id)}
+                                    </p>
+                                    {/* Datos demográficos pequeños */}
+                                    <p className="mt-1.5 text-[11px] text-stone-300/55">
+                                        {patient.edad} a · {humanize(patient.sexo)} · {humanize(patient.ruralidad)}
+                                    </p>
                                 </button>
                             </article>
                         ))}
@@ -510,31 +566,53 @@ export default function App() {
                                 <p className="truncate text-sm font-semibold">{DOCTOR.name}</p>
                                 <p className="truncate text-xs text-stone-300/65">{DOCTOR.role}</p>
                             </div>
-                            <button className="rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20" type="button" aria-label="Cerrar sesion">
+                            <button className="rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20" type="button" aria-label="Cerrar sesión">
                                 <LogOut size={15} />
                             </button>
                         </div>
+                        <button
+                            type="button"
+                            className="px-1 text-sm text-stone-300/60 underline decoration-stone-300/25 underline-offset-4 transition hover:text-stone-100 hover:decoration-stone-100/50 text-left"
+                            onClick={() => { setCurrentView("terms"); setIsMobileMenuOpen(false); }}
+                        >
+                            Términos y condiciones de uso
+                        </button>
                     </div>
                 </aside>
 
-                <main className="flex min-h-screen flex-col gap-6 p-4 lg:p-8">
-                    {/* Desktop collapsed sidebar toggle */}
-                    {!isSidebarOpen ? (
-                        <button
-                            className="fixed left-4 top-4 z-50 hidden lg:flex rounded-2xl bg-[color:var(--color-clinic-green)] p-3 text-white shadow-[var(--shadow-clinic)] transition hover:-translate-y-0.5"
-                            type="button"
-                            aria-label="Mostrar menu lateral"
-                            onClick={() => setIsSidebarOpen(true)}
-                        >
-                            <Menu size={18} />
-                        </button>
-                    ) : null}
+                {/* Tab lateral para reabrir sidebar — solo desktop, integrado en el borde izquierdo */}
+                {!isSidebarOpen && (
+                    <button
+                        className="fixed left-0 top-1/2 z-50 hidden -translate-y-1/2 lg:flex
+                            flex-col items-center justify-center gap-1
+                            bg-[color:var(--color-clinic-green)] text-white
+                            rounded-r-[22px] py-5 px-1.5
+                            shadow-[4px_0_24px_rgba(22,53,47,0.35)]
+                            transition-all duration-200 hover:px-2.5 hover:shadow-[6px_0_28px_rgba(22,53,47,0.45)]
+                            group"
+                        type="button"
+                        aria-label="Mostrar menú lateral"
+                        onClick={() => setIsSidebarOpen(true)}
+                    >
+                        <ChevronsRight size={16} className="transition-transform group-hover:translate-x-0.5" />
+                    </button>
+                )}
 
+                <main className={`relative flex min-h-screen flex-col gap-6 overflow-hidden p-4 transition-[padding] lg:p-8 ${!isSidebarOpen ? "lg:pl-16" : ""}`}>
+                    {/* Símbolo médico — solo cuando NO hay comparación activa */}
+                    {!comparePatientId && (
+                        <span aria-hidden="true"
+                            className="pointer-events-none fixed right-[-3vw] top-1/2 -translate-y-1/2 select-none text-[480px] leading-none text-[color:var(--color-clinic-ink)] opacity-[0.035] z-0"
+                            style={{ fontFamily: "Georgia, serif" }}>⚕</span>
+                    )}
+                    {currentView !== "patient" && (
                     <header className="grid gap-4 md:flex md:items-start md:justify-between">
-                        <div>
-                            <p className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">{currentMeta.eyebrow}</p>
-                            <h1 className="mt-1 text-3xl font-semibold tracking-[-0.04em] md:text-4xl lg:text-5xl">{currentMeta.heading}</h1>
-                            <p className="mt-2 max-w-2xl text-sm leading-6 text-[color:var(--color-clinic-soft)]">{currentMeta.description}</p>
+                        <div className="flex items-start gap-3">
+                            <div>
+                                <p className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">{currentMeta.eyebrow}</p>
+                                <h1 className="mt-1 text-3xl font-semibold tracking-[-0.04em] md:text-4xl lg:text-5xl">{currentMeta.heading}</h1>
+                                <p className="mt-2 max-w-2xl text-sm leading-6 text-[color:var(--color-clinic-soft)]">{currentMeta.description}</p>
+                            </div>
                         </div>
 
                         {patients.length > 0 ? (
@@ -596,6 +674,7 @@ export default function App() {
                             </div>
                         ) : null}
                     </header>
+                    )}
 
                     {loadError ? <div className="rounded-[20px] border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-800">{loadError}</div> : null}
 
@@ -671,6 +750,96 @@ export default function App() {
                     ) : null}
 
                     {currentView === "terms" ? <TermsPage /> : null}
+
+                    {currentView === "patient" && selectedPatient ? (() => {
+                        const compareCount = (comparePatientId ? 1 : 0) + (comparePatientId2 ? 1 : 0);
+                        const gridClass = compareCount === 0
+                            ? ""
+                            : compareCount === 1
+                                ? "grid grid-cols-1 xl:grid-cols-2 gap-6"
+                                : "grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-6";
+                        const canAcceptDrop = draggedPatientId && draggedPatientId !== selectedPatientId &&
+                            draggedPatientId !== comparePatientId && draggedPatientId !== comparePatientId2 &&
+                            compareCount < 2;
+                        return (
+                            <div
+                                className="relative"
+                                onDragOver={(e) => { if (canAcceptDrop) { e.preventDefault(); setIsDropTarget(true); } }}
+                                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDropTarget(false); }}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    if (draggedPatientId && draggedPatientId !== selectedPatientId) {
+                                        if (!comparePatientId) setComparePatientId(draggedPatientId);
+                                        else if (!comparePatientId2 && draggedPatientId !== comparePatientId) setComparePatientId2(draggedPatientId);
+                                    }
+                                    setIsDropTarget(false);
+                                }}
+                            >
+                                {/* Drop overlay */}
+                                {isDropTarget && (
+                                    <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">
+                                        <div className="rounded-3xl border-2 border-dashed border-[color:var(--color-clinic-green)] bg-[color:var(--color-clinic-green)]/10 px-10 py-8 text-center shadow-xl backdrop-blur-sm">
+                                            <p className="text-xl font-bold text-[color:var(--color-clinic-green)]">Soltar para comparar</p>
+                                            <p className="mt-1 text-sm text-[color:var(--color-clinic-soft)]">
+                                                {compareCount === 0 ? "Se añadirá un 2.º perfil" : "Se añadirá un 3.er perfil"}
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Comparison bar */}
+                                {compareCount > 0 && (
+                                    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--color-clinic-border)] bg-white px-4 py-2.5 shadow-sm">
+                                        <p className="text-sm text-[color:var(--color-clinic-soft)]">
+                                            <span className="font-semibold text-[color:var(--color-clinic-ink)]">Modo comparación</span>
+                                            {" "}— {compareCount === 2 ? "3 perfiles activos" : "arrastra un 3.er paciente para comparar"}
+                                        </p>
+                                        <div className="flex gap-2">
+                                            {comparePatientId2 && (
+                                                <button
+                                                    className="flex items-center gap-1.5 rounded-full border border-[color:var(--color-clinic-border)] px-3 py-1.5 text-xs font-medium text-[color:var(--color-clinic-soft)] transition hover:border-red-300 hover:text-red-600"
+                                                    onClick={() => setComparePatientId2(null)}
+                                                >
+                                                    <X size={13} />3.er perfil
+                                                </button>
+                                            )}
+                                            <button
+                                                className="flex items-center gap-1.5 rounded-full border border-[color:var(--color-clinic-border)] px-3 py-1.5 text-xs font-medium text-[color:var(--color-clinic-soft)] transition hover:border-red-300 hover:text-red-600"
+                                                onClick={() => { setComparePatientId(null); setComparePatientId2(null); }}
+                                            >
+                                                <X size={13} />Cerrar comparación
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Profiles grid */}
+                                <div className={gridClass}>
+                                    <PatientProfile
+                                        patient={selectedPatient}
+                                        allPatients={patients}
+                                        onOpenPatient={(id) => { setSelectedPatientId(id); setComparePatientId(null); setComparePatientId2(null); setCurrentView("patient"); }}
+                                    />
+                                    {comparePatientId && (() => {
+                                        const cp = patients.find((p) => p.paciente_id === comparePatientId);
+                                        return cp ? (
+                                            <div className="relative border-t border-[color:var(--color-clinic-border)] pt-6 xl:border-t-0 xl:border-l xl:pt-0 xl:pl-6">
+                                                <PatientProfile patient={cp} allPatients={patients} onOpenPatient={(id) => setComparePatientId(id)} />
+                                            </div>
+                                        ) : null;
+                                    })()}
+                                    {comparePatientId2 && (() => {
+                                        const cp2 = patients.find((p) => p.paciente_id === comparePatientId2);
+                                        return cp2 ? (
+                                            <div className="relative border-t border-[color:var(--color-clinic-border)] pt-6 xl:border-t-0 xl:border-l xl:pt-0 xl:pl-6 2xl:border-l">
+                                                <PatientProfile patient={cp2} allPatients={patients} onOpenPatient={(id) => setComparePatientId2(id)} />
+                                            </div>
+                                        ) : null;
+                                    })()}
+                                </div>
+                            </div>
+                        );
+                    })() : null}
                 </main>
             </div>
         </div>
