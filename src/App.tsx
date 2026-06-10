@@ -201,8 +201,8 @@ function HomeDashboard({
                         src="/doctors-care-logo.svg"
                         alt="Doctor's Care"
                         aria-hidden="true"
-                        className="pointer-events-none absolute right-6 top-5 select-none opacity-[0.12]"
-                        style={{ width: "clamp(120px, 12vw, 200px)" }}
+                        className="pointer-events-none absolute right-6 top-5 select-none opacity-[0.28]"
+                        style={{ width: "clamp(140px, 14vw, 220px)" }}
                     />
                     <p className="text-[11px] uppercase tracking-[0.15em] text-[color:var(--color-clinic-soft)]">{now}</p>
                     <h2 className="mt-2 text-4xl font-bold tracking-[-0.05em]">Buenas, <span className="text-[color:var(--color-clinic-green)]">Dra. Martín</span></h2>

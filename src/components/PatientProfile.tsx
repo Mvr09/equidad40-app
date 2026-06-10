@@ -674,6 +674,177 @@ function NewConditionModal({ onSave, onClose }: {
     return createPortal(content, document.body);
 }
 
+// ─── PatientDataEditModal ─────────────────────────────────────────────────────
+
+type EditDraft = {
+    ruralidad: string;
+    nivel_educativo: string;
+    vulnerabilidad_social: number;
+    distancia_hospital_km: number;
+    tiempo_desplazamiento_min: number;
+    transporte_propio: string;
+    cuidador_disponible: string;
+    barrera_idiomatica: string;
+    // intrinsic overrides
+    tabaco: string;
+    alcohol: string;
+    actividadFisica: string;
+    peso: number;
+    talla: number;
+};
+
+function PatientDataEditModal({ patient, intrinsic, onSave, onClose }: {
+    patient: Patient;
+    intrinsic: IntrinsicData;
+    onSave: (draft: EditDraft) => void;
+    onClose: () => void;
+}) {
+    const [draft, setDraft] = useState<EditDraft>({
+        ruralidad: patient.ruralidad,
+        nivel_educativo: patient.nivel_educativo,
+        vulnerabilidad_social: patient.vulnerabilidad_social,
+        distancia_hospital_km: patient.distancia_hospital_km,
+        tiempo_desplazamiento_min: patient.tiempo_desplazamiento_min,
+        transporte_propio: patient.transporte_propio,
+        cuidador_disponible: patient.cuidador_disponible,
+        barrera_idiomatica: patient.barrera_idiomatica,
+        tabaco: intrinsic.tabaco,
+        alcohol: intrinsic.alcohol,
+        actividadFisica: intrinsic.actividadFisica,
+        peso: intrinsic.peso,
+        talla: intrinsic.talla,
+    });
+
+    // Live preview of recalculated IET-P
+    const preview = useMemo(() => recomputeEquity({ ...patient, ...draft }), [draft]);
+    const deltaChange = preview.ietp - patient.ietp;
+
+    const field = (label: string, node: React.ReactNode) => (
+        <div>
+            <label className="mb-1.5 block text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">{label}</label>
+            {node}
+        </div>
+    );
+
+    const sel = (val: string, opts: string[], onChange: (v: string) => void) => (
+        <select
+            value={val}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-full rounded-[14px] border border-[color:var(--color-clinic-border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[color:var(--color-clinic-green)]">
+            {opts.map((o) => <option key={o} value={o}>{humanize(o)}</option>)}
+        </select>
+    );
+
+    const tog = (val: string, yesVal: string, noVal: string, onChange: (v: string) => void) => {
+        const isYes = val.toLowerCase() === "si" || val.toLowerCase() === "sí";
+        return (
+            <div className="flex rounded-[14px] border border-[color:var(--color-clinic-border)] overflow-hidden text-sm">
+                <button type="button"
+                    className={`flex-1 py-2.5 font-medium transition ${isYes ? "bg-[color:var(--color-clinic-green)] text-white" : "bg-white text-[color:var(--color-clinic-soft)] hover:bg-[color:var(--color-clinic-green-soft)]"}`}
+                    onClick={() => onChange(yesVal)}>Sí</button>
+                <button type="button"
+                    className={`flex-1 py-2.5 font-medium transition ${!isYes ? "bg-[color:var(--color-clinic-green)] text-white" : "bg-white text-[color:var(--color-clinic-soft)] hover:bg-[color:var(--color-clinic-green-soft)]"}`}
+                    onClick={() => onChange(noVal)}>No</button>
+            </div>
+        );
+    };
+
+    const numInput = (val: number, min: number, max: number, onChange: (v: number) => void, unit?: string) => (
+        <div className="flex items-center gap-2">
+            <input
+                type="number" min={min} max={max} value={val}
+                onChange={(e) => onChange(Number(e.target.value))}
+                className="w-full rounded-[14px] border border-[color:var(--color-clinic-border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[color:var(--color-clinic-green)]"
+            />
+            {unit && <span className="shrink-0 text-sm text-[color:var(--color-clinic-soft)]">{unit}</span>}
+        </div>
+    );
+
+    const content = (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0 }}
+            onClick={onClose}>
+            <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[28px] bg-white shadow-[0_32px_80px_rgba(0,0,0,0.25)] p-8 animate-fade-slide"
+                onClick={(e) => e.stopPropagation()}>
+
+                {/* Header */}
+                <div className="flex items-center justify-between mb-6">
+                    <div>
+                        <h2 className="text-lg font-bold text-[color:var(--color-clinic-ink)]">Editar datos del paciente</h2>
+                        <p className="text-xs text-[color:var(--color-clinic-soft)] mt-0.5">Los cambios recalculan el IET-P en tiempo real</p>
+                    </div>
+                    <button onClick={onClose} className="rounded-full p-1.5 hover:bg-[color:var(--color-clinic-green-soft)] text-[color:var(--color-clinic-soft)]">
+                        <X size={18} />
+                    </button>
+                </div>
+
+                {/* Live IET-P preview */}
+                <div className="mb-6 flex items-center gap-4 rounded-[18px] border border-[color:var(--color-clinic-border)] bg-[color:var(--color-clinic-green-soft)] px-5 py-4">
+                    <RefreshCw size={16} className="text-[color:var(--color-clinic-green)] shrink-0" />
+                    <div className="flex-1 min-w-0">
+                        <p className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">IET-P recalculado</p>
+                        <div className="flex items-baseline gap-3 mt-0.5">
+                            <span className="text-2xl font-bold text-[color:var(--color-clinic-ink)]">{fmtNumber(preview.ietp)}</span>
+                            <span className="text-sm text-[color:var(--color-clinic-soft)]">antes: {fmtNumber(patient.ietp)}</span>
+                            {Math.abs(deltaChange) >= 0.1 && (
+                                <span className={`text-sm font-semibold ${deltaChange > 0 ? "text-emerald-600" : "text-red-500"}`}>
+                                    {deltaChange > 0 ? "+" : ""}{fmtNumber(deltaChange)}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                        <p className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--color-clinic-soft)]">Banda</p>
+                        <p className="text-sm font-semibold text-[color:var(--color-clinic-ink)]">{humanize(preview.banda_ietp_descriptiva)}</p>
+                    </div>
+                </div>
+
+                <div className="grid gap-6">
+                    {/* ── Factores sociosanitarios ── */}
+                    <div>
+                        <p className="mb-3 text-[11px] uppercase tracking-[0.14em] font-semibold text-[color:var(--color-clinic-green)]">Factores que afectan al IET-P</p>
+                        <div className="grid grid-cols-2 gap-4">
+                            {field("Ruralidad", sel(draft.ruralidad, ["urbano", "periurbano", "rural", "rural_remoto"], (v) => setDraft(d => ({ ...d, ruralidad: v }))))}
+                            {field("Nivel educativo", sel(draft.nivel_educativo, ["sin_estudios", "primaria", "secundaria", "universitario"], (v) => setDraft(d => ({ ...d, nivel_educativo: v }))))}
+                            {field("Vulnerabilidad social (0–100)", numInput(draft.vulnerabilidad_social, 0, 100, (v) => setDraft(d => ({ ...d, vulnerabilidad_social: v }))))}
+                            {field("Distancia al hospital", numInput(draft.distancia_hospital_km, 0, 300, (v) => setDraft(d => ({ ...d, distancia_hospital_km: v })), "km"))}
+                            {field("Tiempo desplazamiento", numInput(draft.tiempo_desplazamiento_min, 0, 300, (v) => setDraft(d => ({ ...d, tiempo_desplazamiento_min: v })), "min"))}
+                            {field("Transporte propio", tog(draft.transporte_propio, "SI", "NO", (v) => setDraft(d => ({ ...d, transporte_propio: v }))))}
+                            {field("Cuidador disponible", tog(draft.cuidador_disponible, "SI", "NO", (v) => setDraft(d => ({ ...d, cuidador_disponible: v }))))}
+                            {field("Barrera idiomática", tog(draft.barrera_idiomatica, "SI", "NO", (v) => setDraft(d => ({ ...d, barrera_idiomatica: v }))))}
+                        </div>
+                    </div>
+
+                    {/* ── Hábitos clínicos ── */}
+                    <div>
+                        <p className="mb-3 text-[11px] uppercase tracking-[0.14em] font-semibold text-[color:var(--color-clinic-green)]">Hábitos y datos antropométricos</p>
+                        <div className="grid grid-cols-2 gap-4">
+                            {field("Tabaco", sel(draft.tabaco, TABACO_OPTS, (v) => setDraft(d => ({ ...d, tabaco: v }))))}
+                            {field("Alcohol", sel(draft.alcohol, ALCOHOL_OPTS, (v) => setDraft(d => ({ ...d, alcohol: v }))))}
+                            {field("Actividad física", sel(draft.actividadFisica, ACTIVIDAD_OPTS, (v) => setDraft(d => ({ ...d, actividadFisica: v }))))}
+                            {field("Peso", numInput(draft.peso, 30, 200, (v) => setDraft(d => ({ ...d, peso: v })), "kg"))}
+                            {field("Talla", numInput(draft.talla, 120, 220, (v) => setDraft(d => ({ ...d, talla: v })), "cm"))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Footer */}
+                <div className="mt-8 flex justify-end gap-3">
+                    <button onClick={onClose}
+                        className="rounded-[14px] border border-[color:var(--color-clinic-border)] px-5 py-2.5 text-sm font-medium text-[color:var(--color-clinic-soft)] transition hover:bg-[color:var(--color-clinic-green-soft)]">
+                        Cancelar
+                    </button>
+                    <button onClick={() => { onSave(draft); onClose(); }}
+                        className="flex items-center gap-2 rounded-[14px] bg-[color:var(--color-clinic-green)] px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90">
+                        <Save size={15} />Guardar cambios
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+    return createPortal(content, document.body);
+}
+
 // ─── PatientProfile ───────────────────────────────────────────────────────────
 
 export function PatientProfile({ patient, allPatients, onOpenPatient, isReviewed = false, onToggleReviewed }: Props) {
@@ -684,18 +855,28 @@ export function PatientProfile({ patient, allPatients, onOpenPatient, isReviewed
     const [editingApptIdx, setEditingApptIdx] = useState<number | null>(null);
     const [apptPage, setApptPage] = useState(0);
     const [showNewCondModal, setShowNewCondModal] = useState(false);
+    const [showEditDataModal, setShowEditDataModal] = useState(false);
+    // Overrides applied by the doctor when editing patient data
+    const [editedPatient, setEditedPatient] = useState<Patient>(patient);
+    const [editedIntrinsic, setEditedIntrinsic] = useState<IntrinsicData>(() => generateIntrinsicData(patient));
+    const [dataEdited, setDataEdited] = useState(false);
     const APPTS_PER_PAGE = 4;
 
     useEffect(() => {
         setEditedHistory(generateMedicalHistory(patient));
         setEditedAppts(generateAppointments(patient));
+        setEditedPatient(patient);
+        setEditedIntrinsic(generateIntrinsicData(patient));
+        setDataEdited(false);
         setShowMoreData(false); setShowSimilar(false); setEditingApptIdx(null); setApptPage(0);
     }, [patient.paciente_id]);
+
+    // Use editedPatient for all equity-related display; original patient for identity fields
+    const ep = editedPatient;
 
     const name = useMemo(() => patientName(patient.paciente_id, patient.sexo), [patient]);
     const initials = useMemo(() => patientInitials(name), [name]);
     const tsi = useMemo(() => generateTSI(patient.paciente_id), [patient]);
-    const intrinsic = useMemo(() => generateIntrinsicData(patient), [patient]);
     const similar = useMemo(() => {
         const ids = patient.pacientes_similares_top5.split("|").filter(Boolean);
         return allPatients.filter((p) => ids.includes(p.paciente_id)).slice(0, 4);
@@ -710,7 +891,9 @@ export function PatientProfile({ patient, allPatients, onOpenPatient, isReviewed
     const seed = parseInt(patient.paciente_id, 10) || 1;
     const birthDate = `${String(1 + (seed % 28)).padStart(2, "0")}/${String(1 + (seed % 12)).padStart(2, "0")}/${2026 - patient.edad}`;
 
-    const { grupoSanguineo, alergias, peso, talla, imc, tabaco, alcohol, actividadFisica, estadoCognitivo, dependencia, antecedentsFamiliares, nMedicamentosActivos } = intrinsic;
+    const { grupoSanguineo, alergias, estadoCognitivo, dependencia, antecedentsFamiliares, nMedicamentosActivos } = editedIntrinsic;
+    const { peso, talla, tabaco, alcohol, actividadFisica } = editedIntrinsic;
+    const imc = Math.round((peso / Math.pow(talla / 100, 2)) * 10) / 10;
 
     // 6 datos primarios más importantes (siempre visibles)
     const primaryData = [
@@ -727,20 +910,20 @@ export function PatientProfile({ patient, allPatients, onOpenPatient, isReviewed
         { label: "Dependencia funcional", value: dependencia },
         { label: "Actividad física", value: actividadFisica },
         { label: "Consumo de alcohol", value: alcohol },
-        { label: "Territorio", value: patient.territorio },
-        { label: "Tipo de zona", value: humanize(patient.ruralidad) },
+        { label: "Territorio", value: ep.territorio },
+        { label: "Tipo de zona", value: humanize(ep.ruralidad) },
     ];
     // Datos sociosanitarios (segunda expansión)
     const extraData = [
-        { label: "Nivel educativo", value: humanize(patient.nivel_educativo) },
-        { label: "Centro de referencia", value: humanize(patient.centro) },
-        { label: "Cuidador disponible", value: patient.cuidador_disponible.toUpperCase() === "SI" ? "Sí" : "No" },
-        { label: "Transporte propio", value: patient.transporte_propio.toUpperCase() === "SI" ? "Sí" : "No" },
-        { label: "Barrera idiomática", value: patient.barrera_idiomatica.toUpperCase() === "SI" ? "Sí" : "No" },
-        { label: "Distancia al hospital", value: `${fmtNumber(patient.distancia_hospital_km)} km` },
-        { label: "Tiempo desplazamiento", value: `${fmtNumber(patient.tiempo_desplazamiento_min)} min` },
-        { label: "Vulnerabilidad social", value: `${fmtNumber(patient.vulnerabilidad_social)} (${humanize(patient.banda_vulnerabilidad)})` },
-        { label: "Nº barreras de acceso", value: String(patient.n_barreras_acceso) },
+        { label: "Nivel educativo", value: humanize(ep.nivel_educativo) },
+        { label: "Centro de referencia", value: humanize(ep.centro) },
+        { label: "Cuidador disponible", value: ep.cuidador_disponible.toUpperCase() === "SI" ? "Sí" : "No" },
+        { label: "Transporte propio", value: ep.transporte_propio.toUpperCase() === "SI" ? "Sí" : "No" },
+        { label: "Barrera idiomática", value: ep.barrera_idiomatica.toUpperCase() === "SI" ? "Sí" : "No" },
+        { label: "Distancia al hospital", value: `${fmtNumber(ep.distancia_hospital_km)} km` },
+        { label: "Tiempo desplazamiento", value: `${fmtNumber(ep.tiempo_desplazamiento_min)} min` },
+        { label: "Vulnerabilidad social", value: `${fmtNumber(ep.vulnerabilidad_social)} (${humanize(ep.banda_vulnerabilidad)})` },
+        { label: "Nº barreras de acceso", value: String(ep.n_barreras_acceso) },
     ];
 
     const newApptTemplate: Appointment = { fecha: "", tipo: "", medico: "", especialidad: "", resultado: "", estado: "pendiente" };
@@ -751,6 +934,28 @@ export function PatientProfile({ patient, allPatients, onOpenPatient, isReviewed
                 <NewConditionModal
                     onSave={(cond) => setEditedHistory((h) => [cond, ...h])}
                     onClose={() => setShowNewCondModal(false)}
+                />
+            )}
+
+            {showEditDataModal && (
+                <PatientDataEditModal
+                    patient={ep}
+                    intrinsic={editedIntrinsic}
+                    onSave={(draft) => {
+                        const merged: Patient = { ...ep, ...draft };
+                        setEditedPatient(recomputeEquity(merged));
+                        setEditedIntrinsic((prev) => ({
+                            ...prev,
+                            tabaco: draft.tabaco,
+                            alcohol: draft.alcohol,
+                            actividadFisica: draft.actividadFisica,
+                            peso: draft.peso,
+                            talla: draft.talla,
+                            imc: Math.round((draft.peso / Math.pow(draft.talla / 100, 2)) * 10) / 10,
+                        }));
+                        setDataEdited(true);
+                    }}
+                    onClose={() => setShowEditDataModal(false)}
                 />
             )}
 
@@ -808,13 +1013,26 @@ export function PatientProfile({ patient, allPatients, onOpenPatient, isReviewed
                                 </>
                             )}
                             <div className="text-center">
-                                <p className="text-2xl font-bold text-[color:var(--color-clinic-green)]">#{patient.rank_ietp}</p>
+                                <p className="text-2xl font-bold text-[color:var(--color-clinic-green)]">#{ep.rank_ietp}</p>
                                 <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">Prioridad</p>
                             </div>
                             <div className="text-center">
-                                <p className="text-2xl font-bold">{fmtNumber(patient.ietp)}</p>
-                                <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">IET-P</p>
+                                <p className="text-2xl font-bold">{fmtNumber(ep.ietp)}</p>
+                                <div className="flex items-center gap-1">
+                                    <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-clinic-soft)]">IET-P</p>
+                                    {dataEdited && (
+                                        <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-700">edit.</span>
+                                    )}
+                                </div>
                             </div>
+                            <div className="h-10 w-px bg-[color:var(--color-clinic-border)]" />
+                            <button
+                                type="button"
+                                onClick={() => setShowEditDataModal(true)}
+                                className="flex flex-col items-center gap-1 rounded-[14px] border border-[color:var(--color-clinic-border)] bg-white px-3 py-2 text-center transition hover:-translate-y-0.5 hover:border-[color:var(--color-clinic-green)] hover:text-[color:var(--color-clinic-green)] text-[color:var(--color-clinic-soft)]">
+                                <Pencil size={16} />
+                                <span className="text-[10px] uppercase tracking-wide">Editar</span>
+                            </button>
                             {onToggleReviewed && (
                                 <>
                                     <div className="h-10 w-px bg-[color:var(--color-clinic-border)]" />
@@ -854,7 +1072,7 @@ export function PatientProfile({ patient, allPatients, onOpenPatient, isReviewed
                         </section>
                     )}
 
-                    {patient.cambio_ruta_por_equidad && (
+                    {ep.cambio_ruta_por_equidad && (
                         <div className="-mt-4"><span className="rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 text-sm text-amber-800">Ruta ajustada por corrector de equidad</span></div>
                     )}
 
