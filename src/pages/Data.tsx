@@ -58,7 +58,7 @@ export function DataPage({ patients, onSelectPatient }: Props) {
                     Descargar CSV filtrado
                 </a>
 
-                <PatientTable patients={patients} onSelectPatient={onSelectPatient} />
+                <PatientTable patients={patients} onSelectPatient={onSelectPatient} variant="full" />
             </div>
         </section>
     );

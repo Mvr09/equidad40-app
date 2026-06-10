@@ -1,0 +1,5 @@
+prioridad_relativa_mvp,n_pacientes,ietp_medio,ietp_mediana,delta_medio,vulnerabilidad_media,distancia_media_km,pct_evaluacion_individualizada,pct_top_10_revision,pct_con_delta
+top_10_revision,41,57.8,56.8,1.5,34.9,17.0,100.0,100.0,34.1
+prioridad_relativa_alta,58,52.0,51.8,0.4,30.0,15.4,96.6,0.0,10.3
+prioridad_relativa_media,102,47.7,47.9,0.3,23.3,13.5,0.0,0.0,9.8
+prioridad_relativa_baja,206,37.8,38.3,0.2,13.6,11.6,0.0,0.0,5.8

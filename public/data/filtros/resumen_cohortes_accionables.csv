@@ -1,0 +1,7 @@
+cohorte,n_pacientes,pct_pacientes,ietp_medio,delta_medio,vulnerabilidad_media,distancia_media_km
+cohorte_top_revision,41,10.1,57.8,1.5,34.9,17.0
+cohorte_cambio_por_equidad,7,1.7,52.0,4.1,26.4,38.6
+cohorte_subida_ranking_equidad,26,6.4,48.4,4.2,30.4,33.2
+cohorte_ic_alto_sin_ruta_prioritaria,8,2.0,47.8,0.0,9.4,10.0
+cohorte_barreras_baja_prioridad,104,25.6,43.1,0.7,32.1,14.9
+cohorte_carga_social_alta,65,16.0,50.0,2.0,44.5,20.6

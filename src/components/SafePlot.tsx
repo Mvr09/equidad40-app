@@ -15,18 +15,13 @@ export function SafePlot({
                              style,
                              onClick
                          }: SafePlotProps) {
-    const height = style?.height ?? "380px";
-
     return (
-        <div className="chart-frame" style={{ height }}>
-            <Plot
-                data={data as any}
-                layout={layout as any}
-                config={config as any}
-                style={{ ...style, width: "100%", height: "100%" }}
-                useResizeHandler
-                onClick={onClick}
-            />
-        </div>
+        <Plot
+            data={data as any}
+            layout={layout as any}
+            config={config as any}
+            style={style}
+            onClick={onClick}
+        />
     );
 }

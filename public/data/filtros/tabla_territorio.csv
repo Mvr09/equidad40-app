@@ -1,0 +1,4 @@
+territorio,n_pacientes,ietp_medio,ietp_mediana,delta_medio,vulnerabilidad_media,distancia_media_km,pct_evaluacion_individualizada,pct_top_10_revision,pct_con_delta
+SEVILLA,54,45.1,46.2,0.4,19.5,13.5,29.6,9.3,11.1
+MADRID,217,44.5,45.8,0.4,21.9,13.1,24.0,12.0,11.1
+PONTEVEDRA,136,43.7,45.0,0.3,18.6,13.1,21.3,7.4,8.8

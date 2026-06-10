@@ -1,0 +1,6 @@
+motivos_delta_equidad,n_pacientes,ietp_medio,ietp_mediana,delta_medio,vulnerabilidad_media,distancia_media_km,pct_evaluacion_individualizada,pct_top_10_revision,pct_con_delta
+vulnerabilidad_social_alta + ruralidad,1,60.4,60.4,7.0,70.0,28.0,100.0,100.0,100.0
+vulnerabilidad_social_alta,5,52.8,55.0,5.0,72.0,13.2,60.0,60.0,100.0
+desplazamiento_largo + ruralidad,18,51.1,51.2,5.0,27.8,40.3,55.6,33.3,100.0
+ruralidad,18,47.7,49.1,2.0,24.2,26.8,33.3,22.2,100.0
+sin_corrector,365,43.6,45.0,0.0,19.1,11.1,21.1,7.4,0.0

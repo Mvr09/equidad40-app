@@ -1,0 +1,13 @@
+paciente_id,edad,sexo,comunidad,provincia,localidad,centro,sintomas,gravedad,progresion,hospitalizaciones_12m,demora_dias,biomarcadores,adherencia,coste_estimado,visitas_previstas,vulnerabilidad_social,ruralidad,distancia_km,sin_seguimiento
+P001,68,M,Andalucia,Sevilla,Ecija,H. Virgen del Rocio,"disnea,tos,fatiga",82,74,2,96,78,72,65,55,42,35,28,no
+P002,61,F,Castilla y Leon,Burgos,Aranda de Duero,H. Universitario Burgos,"disnea,tos,fatiga",79,68,1,132,75,69,62,50,76,82,74,si
+P003,55,F,Madrid,Madrid,Alcala de Henares,H. La Paz,"tos,dolor toracico,perdida peso",64,51,0,42,58,84,48,35,24,12,18,no
+P004,72,M,Galicia,Lugo,Monforte,H. Lucus Augusti,"disnea,fatiga,crepitantes",88,80,3,148,82,63,70,66,81,79,86,si
+P005,47,F,Cataluna,Barcelona,Sabadell,H. Vall d'Hebron,"tos,fatiga,perdida peso",57,46,0,36,62,88,52,44,38,22,16,no
+P006,69,M,Extremadura,Caceres,Plasencia,H. San Pedro Alcantara,"disnea,tos,crepitantes",84,77,2,126,80,70,67,61,72,88,91,si
+P007,59,F,Comunidad Valenciana,Valencia,Gandia,H. La Fe,"fatiga,dolor toracico,tos",61,54,1,54,56,78,45,40,46,34,32,no
+P008,74,M,Aragon,Huesca,Barbastro,H. Miguel Servet,"disnea,fatiga,crepitantes",90,83,2,160,84,59,71,68,79,84,103,si
+P009,52,F,Pais Vasco,Bizkaia,Barakaldo,H. Cruces,"tos,perdida peso,dolor toracico",66,49,0,58,64,82,50,42,22,15,13,no
+P010,64,M,Murcia,Murcia,Lorca,H. Virgen Arrixaca,"disnea,tos,fatiga",76,70,1,88,74,73,60,48,54,48,52,no
+P011,70,F,Castilla-La Mancha,Toledo,Talavera,H. Virgen de la Salud,"disnea,fatiga,crepitantes",86,78,2,118,81,67,66,62,70,73,68,si
+P012,49,M,Navarra,Navarra,Tudela,H. Navarra,"tos,dolor toracico,fatiga",55,44,0,31,52,86,42,38,28,24,21,no

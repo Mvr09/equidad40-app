@@ -1,0 +1,3 @@
+nivel_educativo,n_pacientes,ietp_medio,ietp_mediana,delta_medio,vulnerabilidad_media,distancia_media_km,pct_evaluacion_individualizada,pct_top_10_revision,pct_con_delta
+BAJO,180,47.3,48.2,0.6,34.2,14.4,38.3,17.2,16.1
+ALTO,227,41.9,42.7,0.2,9.7,12.2,12.3,4.4,5.7
