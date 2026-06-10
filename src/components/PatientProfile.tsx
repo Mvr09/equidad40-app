@@ -1,13 +1,14 @@
 import {
     ChevronDown, ChevronUp, GripVertical, Pencil,
-    Pill, Plus, Save, Stethoscope, Trash2, Users, X,
+    Pill, Plus, Save, Stethoscope, Trash2, Users, X, RefreshCw,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
     generateAppointments, generateIntrinsicData, generateMedicalHistory,
-    generateProcedureSteps, generateTSI,
-    type Appointment, type MedicalCondition, type ProcedureStep,
+    generateProcedureSteps, generateTSI, recomputeEquity,
+    TABACO_OPTS, ALCOHOL_OPTS, ACTIVIDAD_OPTS,
+    type Appointment, type MedicalCondition, type ProcedureStep, type IntrinsicData,
 } from "../lib/mockData";
 import { fmtNumber, humanize } from "../lib/format";
 import { patientInitials, patientName } from "../lib/names";

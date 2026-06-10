@@ -390,9 +390,6 @@ const GRUPOS_SANGUINEOS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 const LISTA_ALERGIAS    = ["Penicilina", "AAS", "AINE", "Látex", "Sulfamidas", "Contraste yodado", "Metamizol", "Codeína"];
 const LISTA_ANTECEDENTES = ["DM tipo 2", "HTA", "Cardiopatía isquémica", "Cáncer colorrectal", "Enfermedad renal crónica", "EPOC", "ACV", "Trombosis venosa profunda"];
 
-const TABACO_OPTS    = ["No fumador", "Ex-fumador (>10a)", "Ex-fumador (<5a)", "<10 cig/día", "≥10 cig/día"];
-const ALCOHOL_OPTS   = ["No consumidor", "Ocasional", "Moderado", "De riesgo"];
-const ACTIVIDAD_OPTS = ["Sedentario", "Ligera", "Moderada", "Activo"];
 const COGNITIVO_OPTS = ["Normal", "Déficit leve", "Deterioro moderado", "Deterioro grave"];
 const DEPEND_OPTS    = ["Independiente", "Dep. leve", "Dep. moderada", "Dep. severa"];
 
@@ -434,3 +431,70 @@ export function generateIntrinsicData(patient: Patient): IntrinsicData {
         antecedentsFamiliares, nMedicamentosActivos,
     };
 }
+
+// ─── Recálculo de equidad cuando el médico edita datos del paciente ───────────
+
+export function recomputeEquity(p: Patient): Patient {
+    const ruralPenalty: Record<string, number> = {
+        urbano: 0, periurbano: 3, rural: 8, rural_remoto: 16,
+    };
+    const ruralPen = ruralPenalty[p.ruralidad] ?? 0;
+
+    // Reconteo de barreras activas
+    const barriers = [
+        p.transporte_propio?.toLowerCase() === "no",
+        p.cuidador_disponible?.toLowerCase() === "no",
+        p.barrera_idiomatica?.toLowerCase() === "si",
+        p.ruralidad === "rural" || p.ruralidad === "rural_remoto",
+        p.distancia_hospital_km > 50,
+    ];
+    const nBarreras = barriers.filter(Boolean).length;
+
+    // Delta de equidad: función paramétrica
+    const vulnContrib  = (p.vulnerabilidad_social / 100) * 18;
+    const distContrib  = p.distancia_hospital_km > 30 ? (p.distancia_hospital_km - 30) * 0.18 : 0;
+    const barrContrib  = nBarreras * 3.5;
+    const deltaEquidad = Math.round((vulnContrib + distContrib + barrContrib + ruralPen) * 10) / 10;
+
+    const ietp = Math.min(99, Math.round((p.ietp_base_sin_delta + deltaEquidad) * 10) / 10);
+
+    const bandaIetp = ietp >= 80 ? "muy_alta"
+        : ietp >= 65 ? "alta"
+        : ietp >= 45 ? "media"
+        : ietp >= 25 ? "baja" : "muy_baja";
+
+    const rutaBase = p.ruta_base_sin_delta;
+    const rutaRec  = ietp >= 75 ? "urgente"
+        : ietp >= 55 ? "preferente"
+        : ietp >= 35 ? "ordinaria" : "seguimiento";
+
+    // Nivel educativo → contribuye al índice de soporte
+    const eduWeight: Record<string, number> = {
+        sin_estudios: -4, primaria: -2, secundaria: 0, universitario: 2,
+    };
+    const isNew = Math.max(0, Math.min(100,
+        p.is + (eduWeight[p.nivel_educativo] ?? 0) - barrContrib * 0.5
+    ));
+
+    return {
+        ...p,
+        n_barreras_acceso:          nBarreras,
+        delta_equidad:              deltaEquidad,
+        ietp,
+        banda_ietp_descriptiva:     bandaIetp,
+        is:                         Math.round(isNew * 10) / 10,
+        ruta_recomendada:           rutaRec,
+        cambio_ruta_por_equidad:    rutaRec !== rutaBase,
+        flag_barrera_transporte:    p.transporte_propio?.toLowerCase() === "no",
+        flag_barrera_cuidador:      p.cuidador_disponible?.toLowerCase() === "no",
+        flag_barrera_idioma:        p.barrera_idiomatica?.toLowerCase() === "si",
+        flag_barrera_ruralidad:     p.ruralidad === "rural" || p.ruralidad === "rural_remoto",
+        flag_desplazamiento_largo:  p.distancia_hospital_km > 50,
+        flag_vulnerabilidad_alta:   p.vulnerabilidad_social >= 60,
+        flag_vulnerabilidad_muy_alta: p.vulnerabilidad_social >= 80,
+    };
+}
+
+export const TABACO_OPTS    = ["No fumador", "Ex-fumador (>10a)", "Ex-fumador (<5a)", "<10 cig/día", "≥10 cig/día"];
+export const ALCOHOL_OPTS   = ["No consumidor", "Ocasional", "Moderado", "De riesgo"];
+export const ACTIVIDAD_OPTS = ["Sedentario", "Ligera", "Moderada", "Activo"];
